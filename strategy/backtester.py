@@ -23,7 +23,7 @@ class Backtester:
         self.trades = []
         self.equity_curve = []
         
-    def recuperer_donnees_historiques(self, mois=6, timeframe='1h'):
+    def recuperer_donnees_historiques(self, mois=6, timeframe='4h'):
         """
         Récupère les données historiques depuis Binance.
         
@@ -83,13 +83,20 @@ class Backtester:
         Utilise uniquement les données disponibles à chaque moment (pas de look-ahead bias).
         """
          # Initialiser le gestionnaire de risque
+        """
         risk_manager = RiskManager(
             stop_loss_pct=0.02,      # -2%
             take_profit_pct=0.04,    # +4%
             max_daily_loss_pct=0.05, # -5% max par jour
             max_position_size=0.95
         )
-
+        """
+        risk_manager = RiskManager(
+            stop_loss_pct=0.051,     # ✅ Stop-Loss à 5.1% (absorbe le bruit 4h)
+            take_profit_pct=0.097,    # ✅ Take-Profit à 9.7% (Ratio 1:2)
+            max_daily_loss_pct=0.05, # -5% max par jour
+            max_position_size=0.95
+        )
         print(f"\n🔄 Simulation de la stratégie sur {len(df)} bougies...")
         
         capital = self.capital_initial
@@ -293,7 +300,10 @@ class Backtester:
         
         profit_moyen = np.mean(profits) if profits else 0
         perte_moyenne = np.mean(pertes) if pertes else 0
-        profit_factor = profit_moyen / perte_moyenne if perte_moyenne > 0 else 0
+        if perte_moyenne > 0:
+            profit_factor = profit_moyen / perte_moyenne
+        else:
+            profit_factor = float('inf') if profit_moyen > 0 else 0
         
         return {
             'capital_initial': self.capital_initial,
@@ -349,8 +359,14 @@ class Backtester:
         print(f"   Perte Moyenne (perdants) : ${metriques['perte_moyenne']:,.2f}")
         
         # Gérer le cas où profit_factor = inf
+        # Gérer le cas où profit_factor = inf (aucune perte)
         pf = metriques['profit_factor']
-        pf_str = f"{pf:.2f}" if pf != float('inf') else "∞ (parfait)"
+        if pf == float('inf'):
+            pf_str = "∞ (Parfait - aucune perte)"
+        elif pf == 0:
+            pf_str = "0.00 (Aucun gain)"
+        else:
+            pf_str = f"{pf:.2f}"
         print(f"   Profit Factor : {pf_str}")
         
         # Interprétation
@@ -382,6 +398,8 @@ class Backtester:
         
         if pf == float('inf'):
             print(f"   ✅ Profit Factor parfait (aucune perte)")
+        elif pf == 0:
+            print(f"   ⚠️ Profit Factor nul (aucun gain réalisé)")
         elif pf > 1.5:
             print(f"   ✅ Profit Factor excellent ({pf:.2f})")
         elif pf > 1:
@@ -399,6 +417,7 @@ def lancer_backtest():
     MOIS = 6  # Tester sur 6 mois
     CAPITAL_INITIAL = 10000  # 10 000 $
     FRAIS = 0.001  # 0.1% par transaction (frais Binance standard)
+    TIMEFRAME = '4h'
     
     print("🚀 LANCEMENT DU BACKTEST")
     print(f"   Symbole : {SYMBOLE}")
@@ -414,7 +433,7 @@ def lancer_backtest():
     )
     
     # Récupérer les données historiques
-    df = backtester.recuperer_donnees_historiques(mois=MOIS, timeframe='1h')
+    df = backtester.recuperer_donnees_historiques(mois=MOIS, timeframe='4h')
     
     if len(df) < 100:
         print("❌ Pas assez de données pour un backtest fiable")
