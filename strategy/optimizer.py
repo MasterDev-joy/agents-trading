@@ -12,7 +12,7 @@ from strategy.simulation import simulate
 MIN_TRADES = 10          # en dessous, le résultat n'est pas significatif
 PART_TRAIN = 0.7
 
-def recuperer_donnees(symbole=SYMBOL, mois=12, timeframe=TIMEFRAME):
+def recuperer_donnees(symbole=SYMBOL, mois=6, timeframe=TIMEFRAME):
     """Récupère les données pour l'optimisation en SWING TRADING (1h)"""
     print(f"📥 Chargement des données {symbole} en timeframe {timeframe}...")
     

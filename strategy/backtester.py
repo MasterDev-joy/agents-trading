@@ -2,18 +2,18 @@ import ccxt
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
-
+from config.settings import SYMBOL, TIMEFRAME, FRAIS_PCT, CAPITAL_INITIAL
 from analysis.technical import calculer_indicateurs, analyser_signal
 from strategy.risk_manager import RiskManager
 
 
 class Backtester:
-    def __init__(self, symbole="BTC/USDT", capital_initial=10000, frais_transaction=0.001):
+    def __init__(self, symbole=SYMBOL, capital_initial=CAPITAL_INITIAL, frais_transaction=FRAIS_PCT):
         """
         Initialise le backtester.
         
         Args:
-            symbole: Paire de trading (ex: "BTC/USD")
+            symbole: Paire de trading (ex: "BTC/USDT")
             capital_initial: Capital de départ en USD
             frais_transaction: Frais par transaction (0.001 = 0.1%)
         """
@@ -23,7 +23,7 @@ class Backtester:
         self.trades = []
         self.equity_curve = []
         
-    def recuperer_donnees_historiques(self, mois=6, timeframe='1h'):
+    def recuperer_donnees_historiques(self, mois=6, timeframe=TIMEFRAME):
         """
         Récupère les données historiques depuis Binance.
         
@@ -410,23 +410,19 @@ def lancer_backtest():
     """
     Fonction principale pour lancer le backtest.
     """
-    # Configuration
-    SYMBOLE = "BTC/USD"
-    MOIS = 6  # Tester sur 6 mois
-    CAPITAL_INITIAL = 10000  # 10 000 $
-    FRAIS = 0.001  # 0.1% par transaction (frais Binance standard)
+    MOIS = 6  # Nombre de mois de données à récupérer
     
     print("🚀 LANCEMENT DU BACKTEST")
-    print(f"   Symbole : {SYMBOLE}")
+    print(f"   Symbole : {SYMBOL}")
     print(f"   Période : {MOIS} mois")
     print(f"   Capital initial : ${CAPITAL_INITIAL:,.2f}")
-    print(f"   Frais : {FRAIS*100}%")
-    
+    print(f"   Frais : {FRAIS_PCT*100}%")
+
     # Créer le backtester
     backtester = Backtester(
-        symbole=SYMBOLE,
+        symbole=SYMBOL,
         capital_initial=CAPITAL_INITIAL,
-        frais_transaction=FRAIS
+        frais_transaction=FRAIS_PCT
     )
     
     # Récupérer les données historiques
