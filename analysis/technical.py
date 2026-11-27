@@ -1,12 +1,22 @@
 import pandas as pd
 import pandas_ta as ta
 
+def _col(df: pd.DataFrame, prefixe: str) -> pd.Series:
+    """Récupère une colonne par préfixe (robuste aux changements de suffixe)."""
+    for c in df.columns:
+        if c.startswith(prefixe):
+            return df[c]
+    raise KeyError(f"Colonne {prefixe}* introuvable : {list(df.columns)}")
+
 def calculer_indicateurs(df: pd.DataFrame) -> pd.DataFrame:
     """
     Ajoute les indicateurs techniques au DataFrame.
     Entrée : DataFrame avec colonnes ['timestamp', 'open', 'high', 'low', 'close', 'volume']
     Sortie : DataFrame enrichi avec RSI, MACD, Bollinger Bands, SMA
     """
+    if len(df) < 35:
+        raise ValueError(f"Pas assez de bougies ({len(df)}) pour calculer les indicateurs")
+    
     df_ind = df.copy()
     
     # 1. RSI (Relative Strength Index)
@@ -14,50 +24,50 @@ def calculer_indicateurs(df: pd.DataFrame) -> pd.DataFrame:
     
     # 2. MACD
     macd = ta.macd(df_ind['close'], fast=12, slow=26, signal=9)
-    df_ind['MACD'] = macd.iloc[:, 0]
-    df_ind['MACD_Signal'] = macd.iloc[:, 1]
-    df_ind['MACD_Hist'] = macd.iloc[:, 2]
+    df_ind['MACD'] = _col(macd, 'MACD_')
+    df_ind['MACD_Hist'] = _col(macd, 'MACDh_')
+    df_ind['MACD_Signal'] = _col(macd, 'MACDs_')
     
     # 3. Bandes de Bollinger
-    bbands = ta.bbands(df_ind['close'], length=20, std=2)
-    df_ind['BB_Lower'] = bbands.iloc[:, 0]    # Bande INFÉRIEURE
-    df_ind['BB_Middle'] = bbands.iloc[:, 1]   # Bande MÉDIANE
-    df_ind['BB_Upper'] = bbands.iloc[:, 2]    # Bande SUPÉRIEURE
+    bb = ta.bbands(df_ind['close'], length=20, std=2)
+    df_ind['BB_Lower'] = _col(bb, 'BBL_')
+    df_ind['BB_Middle'] = _col(bb, 'BBM_')
+    df_ind['BB_Upper'] = _col(bb, 'BBU_')
     
     # 4. Moyennes mobiles simples (SMA) - CRUCIAL pour le filtre de tendance
     df_ind['SMA_20'] = ta.sma(df_ind['close'], length=20)
-    df_ind['SMA_50'] = ta.sma(df_ind['close'], length=50)  # ⭐ Filtre de tendance
-    df_ind['SMA_200'] = ta.sma(df_ind['close'], length=200)  # Tendance long terme
+    df_ind['SMA_50'] = ta.sma(df_ind['close'], length=50)
+    df_ind['SMA_200'] = ta.sma(df_ind['close'], length=200)
     
-    # 5. NOUVEAU : Calcul de la position relative par rapport aux SMA
-    # Permet de savoir si on est en tendance haussière ou baissière
-    dernier_prix = df_ind['close']
-    df_ind['position_vs_SMA50'] = ((dernier_prix - df_ind['SMA_50']) / df_ind['SMA_50']) * 100
-    df_ind['position_vs_SMA200'] = ((dernier_prix - df_ind['SMA_200']) / df_ind['SMA_200']) * 100
+    # 5. Calcul de la position relative par rapport aux SMA
+    df_ind['position_vs_SMA50'] = (df_ind['close'] - df_ind['SMA_50']) / df_ind['SMA_50'] * 100
+    df_ind['position_vs_SMA200'] = (df_ind['close'] - df_ind['SMA_200']) / df_ind['SMA_200'] * 100
     
     return df_ind
 
 
 def analyser_signal(df_ind: pd.DataFrame) -> dict:
     """
-    Analyse les indicateurs et génère un signal avec FILTRE DE TENDANCE.
-    Règle d'or : Ne jamais acheter dans une tendance baissière (Prix < SMA_50)
+    Génère un signal à partir de la DERNIÈRE ligne (et de l'avant-dernière).
+    Le filtre de tendance BLOQUE les entrées à contre-tendance, sans jamais
+    créer un signal inverse.
     """
     dernier = df_ind.iloc[-1]
     precedent = df_ind.iloc[-2]
     
     analyse = {
-        'prix': dernier['close'],
+        'prix': float(dernier['close']),
         'indicateurs': {},
         'signal': 'NEUTRE',
         'force': 0,
+        'force_brute': 0,
         'raisons': [],
         'tendance': 'NEUTRE'  # ⭐ NOUVEAU : Indique la tendance de fond
     }
     
-    # ============================================================
+    # ------------------------------------------------------------
     # ÉTAPE 1 : Déterminer la tendance de fond (FILTRE SMA_50)
-    # ============================================================
+    # ------------------------------------------------------------
     prix = dernier['close']
     sma_50 = dernier['SMA_50']
     sma_200 = dernier['SMA_200']
@@ -78,14 +88,14 @@ def analyser_signal(df_ind: pd.DataFrame) -> dict:
     
     analyse['tendance'] = tendance
     
-    # ============================================================
+    # ------------------------------------------------------------
     # ÉTAPE 2 : Analyse technique classique (RSI, MACD, Bollinger)
-    # ============================================================
+    # ------------------------------------------------------------
     
     # RSI
     rsi = dernier['RSI']
     if not pd.isna(rsi):
-        analyse['indicateurs']['RSI'] = round(rsi, 2)
+        analyse['indicateurs']['RSI'] = round(float(rsi), 2)
         
         if rsi < 30:
             analyse['force'] += 30
@@ -99,7 +109,7 @@ def analyser_signal(df_ind: pd.DataFrame) -> dict:
     macd_hist_prec = precedent['MACD_Hist']
     
     if not pd.isna(macd_hist) and not pd.isna(macd_hist_prec):
-        analyse['indicateurs']['MACD_Hist'] = round(macd_hist, 2)
+        analyse['indicateurs']['MACD_Hist'] = round(float(macd_hist), 2)
         
         if macd_hist > 0 and macd_hist_prec <= 0:
             analyse['force'] += 25
@@ -119,49 +129,56 @@ def analyser_signal(df_ind: pd.DataFrame) -> dict:
         elif prix >= bb_upper:
             analyse['force'] -= 20
             analyse['raisons'].append("Prix touche bande Bollinger supérieure (suracheté)")
+
+    analyse['force_brute'] = analyse['force']
     
-    # ============================================================
+    # ------------------------------------------------------------
     # ÉTAPE 3 : FILTRE DE TENDANCE (le plus important !)
-    # ============================================================
+    # ------------------------------------------------------------
     
     # 🛑 RÈGLE N°1 : Ne JAMAIS acheter si tendance baissière
-    if tendance in ['BAISSIERE', 'BAISSIERE_FORTE']:
-        if analyse['signal'] == 'ACHAT' or analyse['force'] > 0:
-            # On annule le signal d'achat
-            analyse['force'] = min(analyse['force'], -10)  # Force devient négative
-            analyse['raisons'].append(f"🛑 FILTRE SMA_50 : Tendance {tendance} - ACHAT bloqué")
+    if tendance in ('BAISSIERE', 'BAISSIERE_FORTE') and analyse['force'] > 0:
+            analyse['force'] = 0
+            analyse['raisons'].append(f"🛑 FILTRE SMA_50 : tendance {tendance}, ACHAT bloqué")
     
     # 🛑 RÈGLE N°2 : Ne JAMAIS vendre si tendance haussière forte
-    if tendance in ['HAUSSIERE_FORTE']:
-        if analyse['signal'] == 'VENTE' or analyse['force'] < 0:
-            # On annule le signal de vente
-            analyse['force'] = max(analyse['force'], 10)  # Force devient positive
-            analyse['raisons'].append(f"🛑 FILTRE SMA_50 : Tendance {tendance} - VENTE bloquée")
+    if tendance == 'HAUSSIERE_FORTE' and analyse['force'] < 0:
+        analyse['force'] = 0
+        analyse['raisons'].append(f"🛑 FILTRE SMA_50 : tendance {tendance}, VENTE bloquée")
     
-    # ============================================================
+    # ------------------------------------------------------------
     # ÉTAPE 4 : Bonus de tendance (renforce les signaux dans le bon sens)
-    # ============================================================
+    # ------------------------------------------------------------
     
     # Si tendance haussière ET signal d'achat → bonus de force
-    if tendance in ['HAUSSIERE', 'HAUSSIERE_FORTE'] and analyse['force'] > 0:
+    if tendance in ('HAUSSIERE', 'HAUSSIERE_FORTE') and analyse['force'] > 0:
         bonus = 15 if tendance == 'HAUSSIERE_FORTE' else 10
         analyse['force'] += bonus
         analyse['raisons'].append(f"✨ Bonus tendance {tendance} (+{bonus})")
     
     # Si tendance baissière ET signal de vente → bonus de force
-    if tendance in ['BAISSIERE', 'BAISSIERE_FORTE'] and analyse['force'] < 0:
+    if tendance in ('BAISSIERE', 'BAISSIERE_FORTE') and analyse['force'] < 0:
         bonus = -15 if tendance == 'BAISSIERE_FORTE' else -10
         analyse['force'] += bonus
         analyse['raisons'].append(f"✨ Bonus tendance {tendance} ({bonus})")
     
-    # ============================================================
+    # ------------------------------------------------------------
     # ÉTAPE 5 : Signal final
-    # ============================================================
+    # ------------------------------------------------------------
     if analyse['force'] >= 25:
         analyse['signal'] = 'ACHAT'
     elif analyse['force'] <= -25:
         analyse['signal'] = 'VENTE'
-    else:
-        analyse['signal'] = 'NEUTRE'
     
     return analyse
+
+def generer_signaux(df_ind: pd.DataFrame) -> list:
+    """
+    Calcule UNE FOIS le signal de chaque bougie (sans look-ahead : la bougie i
+    n'utilise que les lignes 0..i). Les indicateurs doivent être calculés
+    sur tout le DataFrame au préalable. signaux[0] vaut None.
+    """
+    signaux = [None] * len(df_ind)
+    for i in range(1, len(df_ind)):
+        signaux[i] = analyser_signal(df_ind.iloc[:i + 1])
+    return signaux

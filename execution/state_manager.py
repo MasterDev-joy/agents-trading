@@ -1,88 +1,100 @@
 import json
 import os
+import shutil
 from datetime import datetime
 
+# Racine du projet : le fichier d'état ne dépend plus du dossier de lancement
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 class StateManager:
     """
-    Gère la persistance de l'état de l'agent dans state.json.
-    Permet à l'agent de reprendre exactement là où il s'est arrêté
-    même après un redémarrage du PC.
+    Persistance de l'état dans un fichier JSON.
+    - Écriture atomique (pas de fichier à moitié écrit)
+    - Un fichier illisible n'est JAMAIS écrasé : on l'archive et on s'arrête
+    - Frais pris en compte à l'entrée et à la sortie
     """
     
-    def __init__(self, state_file='state.json'):
+    def __init__(self, state_file='state.json', frais_pct=0.001):
+        if not os.path.isabs(state_file):
+            state_file = os.path.join(RACINE, state_file)
         self.state_file = state_file
+        self.frais_pct = frais_pct
         self.state = self._load_state()
+        
+    # ------------------------------------------------------------
+    # Création / chargement / sauvegarde
+    # ------------------------------------------------------------
+    @staticmethod
+    def _position_vide() -> dict:
+        return {
+            'ouverte': False, 'quantite': 0.0, 'prix_entree': 0.0,
+            'timestamp_entree': None, 'stop_loss': 0.0, 'take_profit': 0.0,
+            'side': None, 'frais_entree': 0.0
+        }
     
     def _get_default_state(self) -> dict:
-        """Retourne un état initial par défaut"""
         return {
-            'version': '1.0',
+            'version': '1.1',
             'mode': 'swing',
             'capital_disponible': 10000.0,
             'capital_initial': 10000.0,
-            'position': {
-                'ouverte': False,
-                'quantite': 0.0,
-                'prix_entree': 0.0,
-                'timestamp_entree': None,
-                'stop_loss': 0.0,
-                'take_profit': 0.0,
-                'side': None  # 'LONG' ou 'SHORT'
-            },
+            'position': self._position_vide(),
             'trades': [],
             'stats': {
-                'total_trades': 0,
-                'trades_gagnants': 0,
-                'trades_perdants': 0,
-                'profit_total': 0.0,
-                'derniere_mise_a_jour': None
+                'total_trades': 0, 'trades_gagnants': 0, 'trades_perdants': 0,
+                'profit_total': 0.0, 'derniere_mise_a_jour': None
             },
             'derniere_analyse': None,
             'date_creation': datetime.now().isoformat()
         }
     
     def _load_state(self) -> dict:
-        """Charge l'état depuis le fichier ou crée un état initial"""
         if os.path.exists(self.state_file):
             try:
                 with open(self.state_file, 'r', encoding='utf-8') as f:
                     state = json.load(f)
+                for cle, val in self._get_default_state().items():
+                    state.setdefault(cle, val)
+                for cle, val in self._position_vide().items():
+                    state['position'].setdefault(cle, val)
                 print(f"✅ État chargé depuis {self.state_file}")
                 print(f"   💰 Capital : ${state['capital_disponible']:,.2f}")
                 if state['position']['ouverte']:
-                    print(f"   🎯 Position ouverte : {state['position']['quantite']:.6f} @ ${state['position']['prix_entree']:,.2f}")
+                    p = state['position']
+                    print(f"   🎯 Position {p['side']} : {p['quantite']:.6f} @ ${p['prix_entree']:,.2f}")
                 return state
             except Exception as e:
-                print(f"⚠️ Erreur lecture {self.state_file} : {e}")
-                print("   Création d'un nouvel état.")
-        
-        # Créer un nouvel état
+                sauvegarde = f"{self.state_file}.corrupt-{datetime.now():%Y%m%d-%H%M%S}"
+                shutil.copy2(self.state_file, sauvegarde)
+                raise RuntimeError(
+                    f"{self.state_file} est illisible ({e}). Copie conservée : {sauvegarde}. "
+                    "Répare-le ou supprime-le manuellement : il ne sera PAS recréé automatiquement."
+                ) from e
+
         state = self._get_default_state()
         self._save(state)
         print(f"🆕 Nouvel état créé : {self.state_file}")
         return state
     
     def _save(self, state: dict = None):
-        """Sauvegarde l'état dans le fichier"""
         if state is not None:
             self.state = state
-        
         self.state['stats']['derniere_mise_a_jour'] = datetime.now().isoformat()
-        
-        try:
-            with open(self.state_file, 'w', encoding='utf-8') as f:
-                json.dump(self.state, f, indent=2, default=str)
-        except Exception as e:
-            print(f"❌ Erreur sauvegarde état : {e}")
+
+        tmp = self.state_file + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(self.state, f, indent=2, default=str)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, self.state_file)  # atomique
     
     def save(self):
         """Méthode publique pour sauvegarder l'état courant"""
         self._save()
     
-    # ============================================================
-    # MÉTHODES DE LECTURE
-    # ============================================================
+    # ------------------------------------------------------------
+    # Lecture
+    # ------------------------------------------------------------
     
     def get_capital(self) -> float:
         """Retourne le capital disponible"""
@@ -104,29 +116,40 @@ class StateManager:
         """Retourne l'historique des trades"""
         return self.state['trades']
     
-    def get_stats(self) -> dict:
+    def get_equity(self, prix_actuel: float = None) -> float:
+        """
+        Valeur réelle du portefeuille : cash + argent engagé + PnL latent.
+        Sans prix_actuel, la position est valorisée à son prix d'entrée.
+        """
+        cap = self.state['capital_disponible']
+        pos = self.state['position']
+        if not pos['ouverte']:
+            return cap
+        cout = pos['quantite'] * pos['prix_entree']
+        if prix_actuel is None:
+            return cap + cout
+        if pos['side'] == 'LONG':
+            brut = (prix_actuel - pos['prix_entree']) * pos['quantite']
+        else:
+            brut = (pos['prix_entree'] - prix_actuel) * pos['quantite']
+        return cap + cout + brut
+
+    def get_stats(self, prix_actuel: float = None) -> dict:
         """Retourne les statistiques enrichies"""
         stats = self.state['stats'].copy()
         total = stats['total_trades']
-        
-        if total > 0:
-            stats['win_rate'] = (stats['trades_gagnants'] / total) * 100
-            capital_actuel = self.get_capital()
-            stats['rendement_pct'] = ((capital_actuel - self.get_capital_initial()) 
-                                      / self.get_capital_initial()) * 100
-            
-            # Calcul du profit moyen par trade
-            stats['profit_moyen'] = stats['profit_total'] / total
-        else:
-            stats['win_rate'] = 0.0
-            stats['rendement_pct'] = 0.0
-            stats['profit_moyen'] = 0.0
-        
+        equity = self.get_equity(prix_actuel)
+        initial = self.get_capital_initial()
+
+        stats['equity'] = equity
+        stats['rendement_pct'] = (equity - initial) / initial * 100
+        stats['win_rate'] = (stats['trades_gagnants'] / total * 100) if total else 0.0
+        stats['profit_moyen'] = (stats['profit_total'] / total) if total else 0.0
         return stats
     
-    # ============================================================
+    # ------------------------------------------------------------
     # MÉTHODES D'ÉCRITURE
-    # ============================================================
+    # ------------------------------------------------------------
     
     def ouvrir_position(self, quantite: float, prix: float, 
                        stop_loss: float, take_profit: float, 
@@ -149,13 +172,13 @@ class StateManager:
             return False
         
         cout = quantite * prix
+        frais = cout * self.frais_pct
         if cout > self.state['capital_disponible']:
             print(f"❌ Capital insuffisant : {self.state['capital_disponible']:.2f} < {cout:.2f}")
             return False
         
         # Débiter le capital
-        self.state['capital_disponible'] -= cout
-        
+        self.state['capital_disponible'] -= (cout + frais)        
         # Mettre à jour la position
         self.state['position'] = {
             'ouverte': True,
@@ -164,7 +187,8 @@ class StateManager:
             'timestamp_entree': datetime.now().isoformat(),
             'stop_loss': stop_loss,
             'take_profit': take_profit,
-            'side': side
+            'side': side,
+            'frais_entree': frais
         }
         
         self.save()
@@ -187,36 +211,37 @@ class StateManager:
             return None
         
         pos = self.state['position']
-        side = pos['side']
+        qte = pos['quantite']
+        cout = qte * pos['prix_entree']
         
         # Calcul du profit selon le side
-        if side == 'LONG':
-            profit = (prix_sortie - pos['prix_entree']) * pos['quantite']
-        else:  # SHORT
-            profit = (pos['prix_entree'] - prix_sortie) * pos['quantite']
-        
-        # Créditer le capital (montant de sortie)
-        if side == 'LONG':
-            montant_sortie = pos['quantite'] * prix_sortie
+        if pos['side'] == 'LONG':
+            brut = (prix_sortie - pos['prix_entree']) * qte
         else:
-            # Pour un short : on récupère le capital initial + profit
-            montant_sortie = (pos['quantite'] * pos['prix_entree']) + profit
+            brut = (pos['prix_entree'] - prix_sortie) * qte
         
-        self.state['capital_disponible'] += montant_sortie
+        frais_entree = pos.get('frais_entree', 0.0)
+        frais_sortie = qte * prix_sortie * self.frais_pct
+        profit = brut - frais_entree - frais_sortie
+
+        # Le capital récupère : mise + gain brut - frais de sortie
+        # (les frais d'entrée ont déjà été débités à l'ouverture)
+        self.state['capital_disponible'] += cout + brut - frais_sortie
         
         # Créer l'enregistrement du trade
         trade = {
             'id': len(self.state['trades']) + 1,
-            'side': side,
+            'side': pos['side'],
             'timestamp_entree': pos['timestamp_entree'],
             'timestamp_sortie': datetime.now().isoformat(),
             'prix_entree': pos['prix_entree'],
             'prix_sortie': prix_sortie,
-            'quantite': pos['quantite'],
+            'quantite': qte,
             'stop_loss': pos['stop_loss'],
             'take_profit': pos['take_profit'],
+            'frais': frais_entree + frais_sortie,
             'profit': profit,
-            'rendement_pct': (profit / (pos['quantite'] * pos['prix_entree'])) * 100,
+            'rendement_pct': profit / cout * 100,
             'raison_sortie': raison
         }
         
@@ -227,56 +252,37 @@ class StateManager:
         
         if profit > 0:
             self.state['stats']['trades_gagnants'] += 1
-        else:
+        elif profit < 0:
             self.state['stats']['trades_perdants'] += 1
-        
+
         # Réinitialiser la position
-        self.state['position'] = {
-            'ouverte': False,
-            'quantite': 0.0,
-            'prix_entree': 0.0,
-            'timestamp_entree': None,
-            'stop_loss': 0.0,
-            'take_profit': 0.0,
-            'side': None
-        }
-        
+        self.state['position'] = self._position_vide()
         self.save()
-        
+
         emoji = "✅" if profit > 0 else "❌"
-        print(f"{emoji} Position fermée ({raison}) : Profit = ${profit:,.2f} ({trade['rendement_pct']:+.2f}%)")
-        
+        print(f"{emoji} Position fermée ({raison}) : ${profit:,.2f} ({trade['rendement_pct']:+.2f}%)")
         return trade
     
-    def reset(self, nouveau_capital: float = None):
-        """Réinitialise l'état (utile pour les tests)"""
-        capital = nouveau_capital if nouveau_capital else self.state['capital_initial']
-        self.state = self._get_default_state()
-        self.state['capital_disponible'] = capital
-        self.state['capital_initial'] = capital
-        self.save()
-        print(f"🔄 État réinitialisé avec ${capital:,.2f}")
-    
-    def afficher_etat(self):
-        """Affiche un résumé de l'état courant"""
-        stats = self.get_stats()
+    def afficher_etat(self, prix_actuel: float = None):
+        stats = self.get_stats(prix_actuel)
         pos = self.get_position()
-        
+
         print("\n" + "=" * 60)
         print(f"📊 ÉTAT DE L'AGENT ({self.state['mode'].upper()})")
         print("=" * 60)
-        print(f"💰 Capital disponible : ${self.get_capital():,.2f}")
+        print(f"💰 Cash disponible    : ${self.get_capital():,.2f}")
+        print(f"🏦 Équité totale      : ${stats['equity']:,.2f}")
         print(f"💵 Capital initial    : ${self.get_capital_initial():,.2f}")
         print(f"📈 Rendement total    : {stats['rendement_pct']:+.2f}%")
-        print(f"💵 Profit total       : ${stats['profit_total']:,.2f}")
-        
+        print(f"💵 Profit réalisé     : ${stats['profit_total']:,.2f}")
+
         print(f"\n📊 STATISTIQUES :")
         print(f"   Total trades      : {stats['total_trades']}")
         print(f"   Gagnants          : {stats['trades_gagnants']}")
         print(f"   Perdants          : {stats['trades_perdants']}")
         print(f"   Win Rate          : {stats['win_rate']:.1f}%")
         print(f"   Profit moyen      : ${stats['profit_moyen']:,.2f}")
-        
+
         if pos['ouverte']:
             print(f"\n🎯 POSITION OUVERTE ({pos['side']}) :")
             print(f"   Quantité          : {pos['quantite']:.6f}")
@@ -286,5 +292,4 @@ class StateManager:
             print(f"   Ouverte depuis    : {pos['timestamp_entree']}")
         else:
             print(f"\n😴 Aucune position ouverte")
-        
         print("=" * 60)

@@ -16,7 +16,7 @@ def test_scenario_complet():
         sl_pct=0.051,
         tp_pct=0.097
     )
-    
+    trader.state.state_file = 'state_test.json'
     # Reset pour partir de zéro
     trader.state.reset(10000.0)
     

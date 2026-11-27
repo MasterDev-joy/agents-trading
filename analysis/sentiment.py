@@ -1,62 +1,70 @@
+import os
 import requests
 import json
 import xml.etree.ElementTree as ET
+from dotenv import load_dotenv
 from langchain_ollama import ChatOllama
+
+from config.settings import SEUIL_VETO_SENTIMENT
+
+load_dotenv()
 
 def recuperer_actualites_crypto(symbole="BTC", limit=5):
     """
     Récupère les actualités avec un système de fallback en cascade.
     Si une source échoue, la suivante est essayée automatiquement.
     """
+
+    api_key = os.getenv("CRYPTOPANIC_API_KEY")
     
-    # --- ESSAI 1 : CryptoPanic API ---
-    API_KEY = "df2b7d1f63bd115ea49eb41e7b8bd16cbb31dbad" # Votre clé
+     # --- Essai 1 : CryptoPanic ---
+    if api_key:
+        try:
+            url = (f"https://cryptopanic.com/api/v1/posts/"
+                   f"?auth_token={api_key}&currencies={symbole}&kind=news")
+            response = requests.get(url, timeout=10)
+            if response.status_code == 200:
+                titres = [it['title'] for it in response.json().get('results', [])[:limit]]
+                if titres:
+                    print(f"   ✅ {len(titres)} actualités via CryptoPanic")
+                    return titres
+            else:
+                print(f"   ⚠️ CryptoPanic a échoué (HTTP {response.status_code})")
+        except Exception as e:
+            print(f"   ⚠️ Erreur réseau CryptoPanic : {e}")
+    else:
+        print("   ⚠️ CRYPTOPANIC_API_KEY absente de .env, source ignorée")
+
+    # --- Essai 2 : CoinDesk RSS ---
     try:
-        url = f"https://cryptopanic.com/api/v1/posts/?auth_token={API_KEY}&currencies={symbole}&kind=news"
-        response = requests.get(url, timeout=10)
-        
-        if response.status_code == 200:
-            data = response.json()
-            titres = [item['title'] for item in data.get('results', [])[:limit]]
+        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
+        r = requests.get("https://www.coindesk.com/arc/outboundfeeds/rss/", timeout=10, headers=headers)
+        if r.status_code == 200:
+            root = ET.fromstring(r.content)
+            titres = []
+            for item in root.findall('.//item')[:limit]:
+                t = item.find('title')
+                if t is not None and t.text:
+                    titres.append(t.text)
             if titres:
-                print(f"   ✅ Succès : {len(titres)} actualités via CryptoPanic")
+                print(f"   ✅ {len(titres)} actualités via CoinDesk RSS")
                 return titres
         else:
-            print(f"   ⚠️ CryptoPanic a échoué (Code HTTP: {response.status_code})")
+            print(f"   ⚠️ CoinDesk RSS a échoué (HTTP {r.status_code})")
     except Exception as e:
-        print(f"   ⚠️ Erreur réseau CryptoPanic : {e}")
+        print(f"   ⚠️ Erreur CoinDesk RSS : {e}")
 
-    # --- ESSAI 2 : CoinDesk RSS (Fallback gratuit et très fiable) ---
+    print("   ❌ Aucune source d'actualités disponible : sentiment neutralisé")
+    return []
+
+def _borner(valeur, bas, haut, defaut):
     try:
-        url_rss = "https://www.coindesk.com/arc/outboundfeeds/rss/"
-        # On ajoute un User-Agent pour ne pas être bloé par le serveur
-        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
-        response_rss = requests.get(url_rss, timeout=10, headers=headers)
-        
-        if response_rss.status_code == 200:
-            root = ET.fromstring(response_rss.content)
-            titres_rss = []
-            for item in root.findall('.//item')[:limit]:
-                title = item.find('title')
-                if title is not None and title.text:
-                    titres_rss.append(title.text)
-            
-            if titres_rss:
-                print(f"   ✅ Succès : {len(titres_rss)} actualités via CoinDesk RSS")
-                return titres_rss
-    except Exception as e:
-        print(f"   ⚠️ Erreur réseau CoinDesk RSS : {e}")
-
-    # --- ESSAI 3 : Données simulées (Dernier recours pour ne jamais planter) ---
-    print("   ℹ️ Fallback : Utilisation de données de test simulées")
-    return [
-        "Bitcoin shows strong resilience above key support levels",
-        "Institutional investors continue to accumulate BTC quietly",
-        "Market analysts predict a bullish trend continuation for Q1",
-        "Crypto market sentiment remains cautiously optimistic today",
-        "Trading volume spikes as BTC tests major resistance zones"
-    ]
-
+        v = float(valeur)
+    except (TypeError, ValueError):
+        return defaut
+    if v != v:  # NaN
+        return defaut
+    return max(bas, min(haut, v))
 
 def analyser_sentiment(titres: list[str]) -> dict:
     """
@@ -84,55 +92,46 @@ Le score doit être entre -1.0 (très baissier) et +1.0 (très haussier).
 La confiance doit être entre 0.0 et 1.0."""
     
     try:
-        response = llm.invoke(prompt)
-        texte = response.content.strip()
-        
-        # Extraction robuste du JSON (ignore le markdown ```json ... ```)
-        start = texte.find('{')
-        end = texte.rfind('}') + 1
+        texte = llm.invoke(prompt).content.strip()
+        start, end = texte.find('{'), texte.rfind('}') + 1
         
         if start == -1 or end == 0:
             raise ValueError("Aucun JSON trouvé dans la réponse de l'IA")
             
-        json_str = texte[start:end]
-        resultat = json.loads(json_str)
+        resultat = json.loads(texte[start:end])
         
-        # Sécurité : s'assurer que les valeurs sont bien des nombres
-        resultat['score'] = float(resultat.get('score', 0.0))
-        resultat['confiance'] = float(resultat.get('confiance', 0.5))
-        
-        return resultat
+        return {
+            "score": _borner(resultat.get('score'), -1.0, 1.0, 0.0),
+            "raison": str(resultat.get('raison', 'N/A')),
+            "confiance": _borner(resultat.get('confiance'), 0.0, 1.0, 0.0),
+        }
         
     except Exception as e:
         print(f"   ⚠️ Erreur lors de l'analyse IA : {e}")
-        return {
-            "score": 0.0,
-            "raison": f"Erreur d'analyse: {str(e)}",
-            "confiance": 0.0
-        }
-
+        return {"score": 0.0, "raison": f"Erreur d'analyse: {e}", "confiance": 0.0}
 
 def integrer_sentiment_signal(analyse_technique: dict, analyse_sentiment: dict) -> dict:
     """
-    Combine l'analyse technique et le sentiment pour un signal final.
+    Le signal reste le signal TECHNIQUE (le seul qui ait pu être backtesté).
+    Le sentiment agit uniquement comme VETO sur les entrées : il peut bloquer
+    un ACHAT si les news sont nettement négatives. Il ne bloque jamais une sortie.
     """
     force_technique = analyse_technique['force']
+    signal_technique = analyse_technique['signal']
     force_sentiment = analyse_sentiment['score'] * 100 * analyse_sentiment['confiance']
-    
-    # Pondération : 70% technique, 30% sentiment
-    force_combinee = (force_technique * 0.7) + (force_sentiment * 0.3)
-    
-    if force_combinee >= 40:
-        signal = 'ACHAT'
-    elif force_combinee <= -40:
-        signal = 'VENTE'
-    else:
+
+    signal = signal_technique
+    veto = None
+    if signal == 'ACHAT' and force_sentiment <= -SEUIL_VETO_SENTIMENT:
         signal = 'NEUTRE'
-    
+        veto = f"ACHAT bloqué par sentiment négatif ({force_sentiment:.0f})"
+
     return {
         'signal': signal,
-        'force': round(force_combinee, 2),
+        'force': force_technique,
+        'signal_technique': signal_technique,
         'force_technique': force_technique,
         'force_sentiment': round(force_sentiment, 2),
+        'veto': veto,
         'details_sentiment': analyse_sentiment
     }

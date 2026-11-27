@@ -8,7 +8,7 @@ from strategy.risk_manager import RiskManager
 
 
 class Backtester:
-    def __init__(self, symbole="BTC/USD", capital_initial=10000, frais_transaction=0.001):
+    def __init__(self, symbole="BTC/USDT", capital_initial=10000, frais_transaction=0.001):
         """
         Initialise le backtester.
         

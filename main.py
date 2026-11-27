@@ -1,181 +1,164 @@
-import sys
-import os
 import time
 import datetime
+import traceback
 import ccxt
 import pandas as pd
+
+from config.settings import (
+    SYMBOL, SYMBOL_NEWS, TIMEFRAME, NB_BOUGIES_LIVE, CAPITAL_INITIAL,
+    SL_PCT, TP_PCT, FRAIS_PCT, ALLOW_SHORT, INTERVALLE_CHECK_SEC,
+    DELAI_APRES_CLOTURE_SEC, STATE_FILE
+)
 
 # Import de nos modules
 from analysis.technical import calculer_indicateurs, analyser_signal
 from analysis.sentiment import recuperer_actualites_crypto, analyser_sentiment, integrer_sentiment_signal
-from monitoring.discord_bot import envoyer_alerte_discord, formater_alerte
-from execution.paper_trader import PaperTrader  # 🆕 NOUVEAU
+from monitoring.discord_bot import envoyer_alerte_discord
+from execution.paper_trader import PaperTrader
 
-# Configuration
-SYMBOL = "BTC/USDT"  # Changé en USDT pour cohérence avec l'exécution réelle future
-TIMEFRAME = "1h"
-INTERVAL_MINUTES = 60  # Analyse toutes les 60 minutes
-SEUIL_ALERTE = 40  # Alerte uniquement si force >= 40 ou <= -40
+# Une seule instance d'exchange pour tout le programme
+exchange = ccxt.binance({'options': {'defaultType': 'spot'}, 'enableRateLimit': True})
 
-# 🆕 Initialisation du Paper Trader (Mode Swing validé)
 # Capital initial de 10 000 $, SL 5.1%, TP 9.7%
-paper_trader = PaperTrader(mode='swing', capital_initial=10000.0, sl_pct=0.051, tp_pct=0.097)
+paper_trader = PaperTrader(
+    mode='swing', capital_initial=CAPITAL_INITIAL,
+    sl_pct=SL_PCT, tp_pct=TP_PCT,
+    allow_short=ALLOW_SHORT, frais_pct=FRAIS_PCT,
+    state_file=STATE_FILE
+)
+
+def maintenant() -> str:
+    return datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+def prochaine_cloture() -> float:
+    """Timestamp (epoch) de la prochaine clôture horaire + petite marge."""
+    return (int(time.time() // 3600) + 1) * 3600 + DELAI_APRES_CLOTURE_SEC
 
 def analyser_marche() -> dict:
-    """
-    Effectue une analyse complète du marché (technique + sentiment).
-    Retourne un dictionnaire avec tous les résultats.
-    """
-    print(f"\n{'='*60}")
-    print(f"🔍 ANALYSE DU MARCHÉ - {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    print(f"{'='*60}")
-    
+    """Analyse complète sur bougies CLÔTURÉES uniquement. Lève une exception si les données échouent."""
+    print(f"\n{'=' * 60}\n🔍 ANALYSE DU MARCHÉ - {maintenant()}\n{'=' * 60}")
     # 1. Récupération des données techniques
-    print("📊 Récupération des données techniques...")
-    try:
-        # Force le marché Spot pour éviter les erreurs dapi
-        exchange = ccxt.binance({'options': {'defaultType': 'spot'}})
-        ohlcv = exchange.fetch_ohlcv(SYMBOL, timeframe=TIMEFRAME, limit=100)
-        df = pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
-        df_ind = calculer_indicateurs(df)
-        analyse_tech = analyser_signal(df_ind)
-        print(f"   ✅ Prix actuel : ${analyse_tech['prix']:,.2f}")
-        print(f"   ✅ Signal technique : {analyse_tech['signal']} (force: {analyse_tech['force']})")
-    except Exception as e:
-        print(f"   ❌ Erreur récupération données : {e}")
-        return None
+    ohlcv = exchange.fetch_ohlcv(SYMBOL, timeframe=TIMEFRAME, limit=NB_BOUGIES_LIVE)
+    df = pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
+    df = df.iloc[:-1].reset_index(drop=True)  # retire la bougie en cours (non clôturée)
+
+    if len(df) < 210:
+        raise ValueError(f"Seulement {len(df)} bougies : la SMA_200 serait incalculable")
     
-    # 2. Récupération des actualités
-    print("📰 Récupération des actualités...")
+    print("📊 Récupération des données techniques...")
+    analyse_tech = analyser_signal(calculer_indicateurs(df))
+    print(f"   ✅ Prix (clôture) : ${analyse_tech['prix']:,.2f} | tendance : {analyse_tech['tendance']}")
+    print(f"   ✅ Signal technique : {analyse_tech['signal']} (force: {analyse_tech['force']})")
+
+    # 2. Actualités + sentiment (liste vide => sentiment neutre, pas de fausses news)
+    print("🧠 Analyse du sentiment...")
     try:
-        titres = recuperer_actualites_crypto("BTC", limit=5)
-        print(f"   ✅ {len(titres)} actualités trouvées")
+        titres = recuperer_actualites_crypto(SYMBOL_NEWS, limit=5)
     except Exception as e:
         print(f"   ⚠️ Erreur actualités : {e}")
         titres = []
     
-    # 3. Analyse du sentiment
-    print("🧠 Analyse du sentiment...")
-    try:
-        if titres:
-            analyse_sent = analyser_sentiment(titres)
-            print(f"   ✅ Score sentiment : {analyse_sent['score']:.2f} (confiance: {analyse_sent['confiance']:.2f})")
-        else:
-            analyse_sent = {"score": 0.0, "raison": "Pas d'actualités", "confiance": 0.0}
-    except Exception as e:
-        print(f"   ⚠️ Erreur analyse sentiment : {e}")
-        analyse_sent = {"score": 0.0, "raison": f"Erreur: {e}", "confiance": 0.0}
-    
+    if titres:
+        analyse_sent = analyser_sentiment(titres)
+        print(f"   ✅ {len(titres)} actualités trouvées")
+    else:
+        analyse_sent = {"score": 0.0, "raison": "Pas d'actualités", "confiance": 0.0}
     # 4. Combinaison des analyses
+    print(f"   ✅ Sentiment : {analyse_sent['score']:.2f} (confiance {analyse_sent['confiance']:.2f})")
     print("🎯 Combinaison des analyses...")
     signal_final = integrer_sentiment_signal(analyse_tech, analyse_sent)
-    
-    # Ajout du prix pour le formatage Discord et l'exécution
     signal_final['prix'] = analyse_tech['prix']
-    signal_final['signal_technique'] = analyse_tech['signal']
-    
+    if signal_final['veto']:
+        print(f"   🛑 {signal_final['veto']}")
     print(f"   ✅ Signal final : {signal_final['signal']} (force: {signal_final['force']})")
-    print(f"{'='*60}\n")
-    
     return signal_final
 
+def notifier(res: dict, prix: float):
+    """Alerte Discord uniquement quand un ordre est exécuté."""
+    if res['action'] not in ('ACHAT', 'VENTE'):
+        return
+    print(f"🚨 ORDRE EXÉCUTÉ : {res['action']} ({res.get('type', 'SIGNAL')})")
+
+    if 'profit' in res:
+        emoji = "✅" if res['profit'] > 0 else "❌"
+        msg = (f"{emoji} **POSITION FERMÉE**\n"
+               f"Type : {res['type']}\n"
+               f"Prix : ${prix:,.2f}\n"
+               f"Profit/Perte : **${res['profit']:+,.2f}** ({res.get('rendement', 0):+.2f}%)")
+    else:
+        side = res.get('side', 'LONG')
+        emoji = "🟢" if side == 'LONG' else "🔴"
+        msg = (f"{emoji} **NOUVELLE POSITION {side}**\n"
+               f"Prix d'entrée : ${prix:,.2f}\n"
+               f"Quantité : {res.get('quantite', 0):.6f}\n"
+               f"Stop-Loss : ${res.get('stop_loss', 0):,.2f}\n"
+               f"Take-Profit : ${res.get('take_profit', 0):,.2f}\n"
+               f"Force du signal : {res.get('force', 0)}")
+    envoyer_alerte_discord(msg)
 
 def boucle_principale():
-    """
-    Boucle principale de l'agent trading avec Paper Trading en temps réel.
-    """
     print("🤖 AGENT TRADING DÉMARRÉ (MODE PAPER TRADING)")
-    print(f"📊 Symbole : {SYMBOL}")
-    print(f"⏱️ Intervalle : {INTERVAL_MINUTES} minutes")
-    print(f"🎯 Seuil d'alerte : {SEUIL_ALERTE}")
-    print(f"💡 Appuyez sur Ctrl+C pour arrêter\n")
-    
-    # Affichage de l'état initial
+    print(f"📊 {SYMBOL} | analyse à chaque clôture {TIMEFRAME} | SL/TP vérifiés toutes les {INTERVALLE_CHECK_SEC}s")
+    print(f"↕️ Shorts : {'activés' if ALLOW_SHORT else 'désactivés'} | frais : {FRAIS_PCT * 100:.2f}%")
+    print("💡 Ctrl+C pour arrêter\n")
+
     paper_trader.afficher_etat()
-    
-    # Envoi d'un message de démarrage sur Discord
-    message_start = f"""
-🤖 **Agent Trading Démarré (Paper Trading)**
-📊 Surveillance de **{SYMBOL}** activée
-⏱️ Analyse toutes les **{INTERVAL_MINUTES} minutes**
-💰 Capital initial : $10,000.00
-⏰ Démarré à : {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
-"""
-    envoyer_alerte_discord(message_start.strip())
-    
+
+    envoyer_alerte_discord(
+        f"🤖 **Agent Trading Démarré (Paper Trading)**\n"
+        f"📊 Surveillance de **{SYMBOL}**\n"
+        f"💰 Équité : ${paper_trader.state.get_equity():,.2f}\n"
+        f"⏰ {maintenant()}"
+    )
+
+    prochaine_analyse = 0.0  # 0 => analyse immédiate au démarrage
+    dernier_prix = None
+    erreurs_consecutives = 0
+
     try:
         while True:
-            # 1. Analyse du marché
-            resultat_analyse = analyser_marche()
-            
-            if resultat_analyse is None:
-                print("⚠️ Analyse échouée, on attend le prochain cycle\n")
-            else:
-                prix_actuel = resultat_analyse['prix']
-                signal = resultat_analyse['signal']
-                force = resultat_analyse['force']
-                
-                # 2. Exécution via le Paper Trader
-                # Le Paper Trader vérifie d'abord si un SL/TP est touché, 
-                # puis évalue le signal s'il n'y a pas de position.
-                resultat_execution = paper_trader.executer_signal(
-                    signal=signal, 
-                    prix_actuel=prix_actuel, 
-                    force=force
-                )
-                
-                action = resultat_execution['action']
-                
-                # 3. Envoyer une alerte Discord SEULEMENT si une action a été prise
-                if action in ['ACHAT', 'VENTE']:
-                    print(f"🚨 ACTION EXÉCUTÉE : {action} ({resultat_execution.get('type', 'SIGNAL')})")
-                    
-                    # Formater un message d'alerte spécifique à l'exécution
-                    if 'profit' in resultat_execution:
-                        emoji = "✅" if resultat_execution['profit'] > 0 else "❌"
-                        msg_exec = f"{emoji} **TRADE EXÉCUTÉ**\n"
-                        msg_exec += f"Type : {resultat_execution['type']}\n"
-                        msg_exec += f"Prix : ${prix_actuel:,.2f}\n"
-                        msg_exec += f"Profit/Perte : **${resultat_execution['profit']:+,.2f}** ({resultat_execution.get('rendement', 0):+.2f}%)\n"
-                    else:
-                        msg_exec = f"🟢 **NOUVELLE POSITION OUVERTE**\n"
-                        msg_exec += f"Side : {resultat_execution.get('side', 'LONG')}\n"
-                        msg_exec += f"Prix d'entrée : ${prix_actuel:,.2f}\n"
-                        msg_exec += f"Quantité : {resultat_execution.get('quantite', 0):.6f}\n"
-                        msg_exec += f"Stop-Loss : ${resultat_execution.get('stop_loss', 0):,.2f}\n"
-                        msg_exec += f"Take-Profit : ${resultat_execution.get('take_profit', 0):,.2f}\n"
-                        msg_exec += f"Force du signal : {force}"
-                    
-                    envoyer_alerte_discord(msg_exec.strip())
-                
-                elif action == 'HOLD':
-                    profit_flottant = resultat_execution.get('profit_flottant', 0)
-                    print(f"😴 Position maintenue (Profit flottant : ${profit_flottant:+,.2f})")
+            try:
+                prix = exchange.fetch_ticker(SYMBOL)['last']
+                dernier_prix = prix
+
+                if time.time() >= prochaine_analyse:
+                    # Nouvelle bougie clôturée : analyse complète puis décision
+                    resultat = analyser_marche()
+                    res = paper_trader.executer_signal(resultat['signal'], prix, resultat['force'])
+                    prochaine_analyse = prochaine_cloture()
+
+                    if res['action'] == 'HOLD':
+                        print(f"😴 Position maintenue (flottant : ${res['profit_flottant']:+,.2f})")
+                    elif res['action'] in ('WAIT', 'SKIP', 'ERROR'):
+                        print(f"😴 {res['action']} ({res.get('type')})")
                 else:
-                    print(f"😴 En attente (Action: {action}, Force: {force})")
-            
-            # 4. Attente avant le prochain cycle
-            print(f"\n💤 Prochaine analyse dans {INTERVAL_MINUTES} minutes...")
-            
-            # Pour les tests, vous pouvez réduire ce temps. 
-            # En production, laissez : time.sleep(INTERVAL_MINUTES * 60)
-            # Pour ce test rapide, on attend 10 secondes au lieu de 60 minutes :
-            time.sleep(10)  # ⚠️ CHANGEZ EN `time.sleep(INTERVAL_MINUTES * 60)` POUR LA PRODUCTION
-            
+                    # Entre deux bougies : on surveille seulement SL/TP
+                    res = paper_trader.executer_signal('NEUTRE', prix)
+
+                notifier(res, prix)
+                erreurs_consecutives = 0
+
+            except Exception as e:
+                erreurs_consecutives += 1
+                print(f"❌ Erreur dans le cycle ({erreurs_consecutives}) : {e}")
+                traceback.print_exc()
+                # Une alerte au premier échec, puis toutes les 30 erreurs (~30 min)
+                if erreurs_consecutives == 1 or erreurs_consecutives % 30 == 0:
+                    envoyer_alerte_discord(f"⚠️ **Erreur agent** ({erreurs_consecutives}x) : {str(e)[:500]}")
+
+            time.sleep(INTERVALLE_CHECK_SEC)
+
     except KeyboardInterrupt:
-        print("\n\n🛑 Arrêt de l'agent trading demandé par l'utilisateur")
-        
-        # Afficher l'état final avant de quitter
-        paper_trader.afficher_etat()
-        
-        message_stop = f"""
-🛑 **Agent Trading Arrêté**
-💰 Capital final : ${paper_trader.state.get_capital():,.2f}
-📈 Rendement total : {paper_trader.state.get_stats()['rendement_pct']:+.2f}%
-⏰ Arrêté à : {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}'
-"""
-        envoyer_alerte_discord(message_stop.strip())
-        print("✅ Agent arrêté proprement et état sauvegardé.")
+        print("\n🛑 Arrêt demandé par l'utilisateur")
+        stats = paper_trader.state.get_stats(dernier_prix)
+        paper_trader.afficher_etat(dernier_prix)
+        envoyer_alerte_discord(
+            f"🛑 **Agent Trading Arrêté**\n"
+            f"🏦 Équité finale : ${stats['equity']:,.2f}\n"
+            f"📈 Rendement total : {stats['rendement_pct']:+.2f}%\n"
+            f"⏰ {maintenant()}"
+        )
+        print("✅ Agent arrêté proprement, état sauvegardé.")
 
 
 if __name__ == "__main__":

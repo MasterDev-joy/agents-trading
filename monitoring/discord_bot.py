@@ -1,17 +1,26 @@
+import os
 import requests
+from dotenv import load_dotenv
+from datetime import datetime
 
-WEBHOOK_URL = "https://discord.com/api/webhooks/1572008834501714000/NROKoeokdCrEor-0jPpuaV8G8HdKINm1kdXvkq-7iCOm6-swvinO5jyR8FzY__dezx7y"
+load_dotenv() # Charge le fichier .env
 
 def envoyer_alerte_discord(message: str) -> bool:
     """Envoie une alerte formatée sur Discord."""
+    # Récupère la variable d'environnement, avec une valeur par défaut vide pour la sécurité
+    webhook_url = os.getenv("DISCORD_WEBHOOK_URL", "")
+    if not webhook_url or "http" not in webhook_url:
+        print("⚠️ Erreur: DISCORD_WEBHOOK_URL non configuré dans .env")
+        return False
+    
     payload = {
-        "content": message,
+        "content": message[:2000],
         "username": "Agent Trading Bot",
         "avatar_url": "https://cdn-icons-png.flaticon.com/512/4712/4712109.png" # Icône robot
     }
     
     try:
-        response = requests.post(WEBHOOK_URL, json=payload, timeout=10)
+        response = requests.post(webhook_url, json=payload, timeout=10)
         if response.status_code in [200, 204]:
             print("✅ Alerte Discord envoyée avec succès !")
             return True
@@ -26,6 +35,7 @@ def formater_alerte(analyse_complete: dict, symbole: str = "BTC/USD") -> str:
     signal = analyse_complete['signal']
     force = analyse_complete['force']
     prix = analyse_complete.get('prix', 0)
+    sent = analyse_complete.get('details_sentiment', {})
     
     emoji = "🟢" if signal == "ACHAT" else "🔴" if signal == "VENTE" else "⚪"
     
@@ -39,9 +49,9 @@ def formater_alerte(analyse_complete: dict, symbole: str = "BTC/USD") -> str:
 💪 **Force :** {force}
 
 📈 **Analyse Technique :** Force de {analyse_complete.get('force_technique', 0)}
-📰 **Sentiment :** Score de {analyse_complete.get('details_sentiment', {}).get('score', 0):.2f} 
-   _"{analyse_complete.get('details_sentiment', {}).get('raison', 'N/A')}"_
+📰 **Sentiment :** Score de {sent.get('score', 0):.2f}
+   _"{sent.get('raison', 'N/A')}"_
 
-⏰ **Heure :** {__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+⏰ **Heure :** {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 """
     return message.strip()

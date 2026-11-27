@@ -1,15 +1,18 @@
-import optuna
-import ccxt
-import pandas as pd
-import numpy as np
-from datetime import datetime, timedelta
 import sys
+import ccxt
+import optuna
+import pandas as pd
+from datetime import datetime, timedelta
 
 # Chemin vers les modules
-from analysis.technical import calculer_indicateurs, analyser_signal
-from strategy.risk_manager import RiskManager
+from config.settings import SYMBOL, TIMEFRAME, FRAIS_PCT, ALLOW_SHORT, CAPITAL_INITIAL
+from analysis.technical import calculer_indicateurs, generer_signaux
+from strategy.simulation import simuler
 
-def recuperer_donnees(symbole="BTC/USD", mois=6, timeframe='1h'):
+MIN_TRADES = 10          # en dessous, le résultat n'est pas significatif
+PART_TRAIN = 0.7
+
+def recuperer_donnees(symbole=SYMBOL, mois=12, timeframe=TIMEFRAME):
     """Récupère les données pour l'optimisation en SWING TRADING (1h)"""
     print(f"📥 Chargement des données {symbole} en timeframe {timeframe}...")
     
@@ -31,117 +34,72 @@ def recuperer_donnees(symbole="BTC/USD", mois=6, timeframe='1h'):
     
     depuis = int((datetime.now() - timedelta(days=mois*30)).timestamp() * 1000)
     
-    toutes_bougies = []
+    bougies = []
     while True:
         try:
-            bougies = exchange.fetch_ohlcv(symbole, timeframe=timeframe, since=depuis, limit=1000)
-            if not bougies: 
+            lot = exchange.fetch_ohlcv(symbole, timeframe=timeframe, since=depuis, limit=1000)
+            if not lot: 
                 break
-            toutes_bougies.extend(bougies)
-            depuis = bougies[-1][0] + 1
-            if len(bougies) < 1000: 
+            bougies.extend(lot)
+            depuis = lot[-1][0] + 1
+            if len(lot) < 1000: 
                 break
         except Exception as e:
             print(f"❌ Erreur lors de la récupération : {e}")
             break
         
-    df = pd.DataFrame(toutes_bougies, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
+    df = pd.DataFrame(bougies, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
+    df = df.iloc[:-1].reset_index(drop=True)  # bougie en cours exclue
     df['timestamp'] = pd.to_datetime(df['timestamp'], unit='ms')
-    
-    # 🛡️ SÉCURITÉ : Vérifier qu'on est bien en 1h
-    if len(df) < 2000:
-        print(f"⚠️ ALERTE : {len(df)} bougies chargées, ce n'est pas du 1h !")
-        sys.exit(1)
 
-    print(f"✅ {len(df)} bougies 1h chargées.")
+    attendu = mois * 30 * 24 * 0.9
+    if timeframe == '1h' and len(df) < attendu:
+        raise RuntimeError(f"Seulement {len(df)} bougies (attendu ≥ {attendu:.0f}) : données incomplètes")
+
+    print(f"✅ {len(df)} bougies chargées ({df['timestamp'].min()} → {df['timestamp'].max()})")
     return df
 
+def afficher(titre, r):
+    pf = "∞" if r['profit_factor'] == float('inf') else f"{r['profit_factor']:.2f}"
+    print(f"{titre:<14} rendement {r['rendement_pct']:+7.2f}% | trades {r['nb_trades']:3d} | "
+          f"win {r['win_rate']:5.1f}% | PF {pf} | drawdown {r['drawdown_max']:.1f}%")
 
-def objectif(trial):
-    """
-    Fonction que Optuna va essayer de maximiser.
-    Paramètres adaptés au SCALPING 1h.
-    """
-    # 1. Optuna propose des valeurs adaptées au 1h
-    sl_pct = trial.suggest_float('sl_pct', 0.01, 0.025)   # Teste entre 1% et 2.5%
-    tp_pct = trial.suggest_float('tp_pct', 0.02, 0.05)   # Teste entre 2% et 5%
-
-    # 2. Initialiser le Risk Manager avec ces valeurs
-    risk_manager = RiskManager(
-        stop_loss_pct=sl_pct,
-        take_profit_pct=tp_pct,
-        max_daily_loss_pct=0.05,
-        max_position_size=0.95
-    )
-    
-    # 3. Simulation rapide
-    capital = 10000.0
-    position = 0
-    prix_achat = 0
-    frais = 0.001
-    
-    for i in range(50, len(df)):
-        df_hist = df.iloc[:i+1]
-        df_ind = calculer_indicateurs(df_hist)
-        analyse = analyser_signal(df_ind)
-        signal = analyse['signal']
-        prix = df.iloc[i]['close']
-        
-        # Gestion de la position
-        if position > 0:
-            if risk_manager.verifier_stop_loss(prix, prix_achat):
-                capital += (position * prix) * (1 - frais)
-                position = 0
-            elif risk_manager.verifier_take_profit(prix, prix_achat):
-                capital += (position * prix) * (1 - frais)
-                position = 0
-            elif signal == 'VENTE':
-                capital += (position * prix) * (1 - frais)
-                position = 0
-        else:
-            if signal == 'ACHAT':
-                position = (capital * 0.95) / prix
-                capital -= (position * prix) * (1 + frais)
-                prix_achat = prix
-
-    # Clôturer à la fin si nécessaire
-    if position > 0:
-        capital += (position * df.iloc[-1]['close']) * (1 - frais)
-
-    # 4. Calculer le score à maximiser
-    profit_final = capital - 10000
-    
-    if profit_final <= 0:
-        return 0.0  # On ne veut pas de stratégies perdantes
-    
-    return profit_final
-
-
-# --- LANCEMENT DE L'OPTIMISATION ---
 if __name__ == "__main__":
-    print("🚀 LANCEMENT DE L'OPTIMISATION SCALPING (1h)")
-    print("Cela peut prendre 2 à 5 minutes selon votre PC...\n")
+    df = recuperer_donnees()
 
-    # ⭐ CORRECTION : Appel explicite avec 1h et BTC/USD
-    df = recuperer_donnees(symbole="BTC/USD", mois=6, timeframe='1h')
+    # Indicateurs et signaux calculés UNE SEULE FOIS (ils ne dépendent pas de SL/TP)
+    print("🧮 Calcul des signaux (une seule fois)...")
+    signaux = generer_signaux(calculer_indicateurs(df))
 
-    if len(df) < 100:
-        print("❌ Pas assez de données pour l'optimisation.")
-        sys.exit(1)
-        
-    print(f"✅ {len(df)} bougies chargées. Début des 100 tests...\n")
-    
-    # Créer une étude Optuna
-    study = optuna.create_study(direction='maximize')
-    
-    # Lancer 100 essais
+    coupure = int(len(df) * PART_TRAIN)
+    df_train, sig_train = df.iloc[:coupure].reset_index(drop=True), signaux[:coupure]
+    df_test, sig_test = df.iloc[coupure:].reset_index(drop=True), signaux[coupure:]
+
+    def objectif(trial):
+        sl = trial.suggest_float('sl_pct', 0.01, 0.08)
+        tp = trial.suggest_float('tp_pct', 0.01, 0.15)
+        r = simuler(df_train, sig_train, sl, tp, frais=FRAIS_PCT,
+                    capital_initial=CAPITAL_INITIAL, allow_short=ALLOW_SHORT)
+        if r['nb_trades'] < MIN_TRADES:
+            return -100.0
+        return r['rendement_pct']  # vrai rendement, même négatif
+
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    study = optuna.create_study(direction='maximize',
+                                sampler=optuna.samplers.TPESampler(seed=42))
     study.optimize(objectif, n_trials=100, show_progress_bar=True)
-    
-    print("\n" + "="*60)
-    print("🏆 MEILLEURS PARAMÈTRES SCALPING TROUVÉS")
-    print("="*60)
-    print(f"Stop-Loss optimal : {study.best_params['sl_pct']*100:.1f}%")
-    print(f"Take-Profit optimal : {study.best_params['tp_pct']*100:.1f}%")
-    print(f"Profit estimé sur 6 mois : +${study.best_value:,.2f}")
-    print("="*60)
-    print("\n💡 Copiez ces valeurs dans strategy/risk_manager.py ET main.py !")
+
+    sl, tp = study.best_params['sl_pct'], study.best_params['tp_pct']
+    print("\n" + "=" * 70)
+    print(f"🏆 Meilleurs paramètres : SL = {sl * 100:.1f}% | TP = {tp * 100:.1f}%")
+    print("=" * 70)
+    afficher("Train (70%)", simuler(df_train, sig_train, sl, tp, FRAIS_PCT, CAPITAL_INITIAL, ALLOW_SHORT))
+    r_test = simuler(df_test, sig_test, sl, tp, FRAIS_PCT, CAPITAL_INITIAL, ALLOW_SHORT)
+    afficher("Test (30%)", r_test)
+    print("=" * 70)
+
+    if r_test['nb_trades'] < MIN_TRADES or r_test['rendement_pct'] <= 0:
+        print("⚠️ Pas rentable (ou trop peu de trades) hors-échantillon : NE PAS passer en réel.")
+    else:
+        print("✅ Résultat positif hors-échantillon.")
+    print(f"\n💡 Copie SL_PCT={sl:.3f} et TP_PCT={tp:.3f} dans config/settings.py (une seule fois).")

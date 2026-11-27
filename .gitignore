@@ -11,7 +11,7 @@
 config/secrets.py
 *.pem
 *.key
-credentials.json
+state.json
 
 # ------------------------------------------------------------------------------
 # 🐍 PYTHON
