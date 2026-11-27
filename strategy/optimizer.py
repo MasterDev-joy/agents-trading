@@ -9,8 +9,8 @@ import sys
 from analysis.technical import calculer_indicateurs, analyser_signal
 from strategy.risk_manager import RiskManager
 
-def recuperer_donnees(symbole="BTC/USD", mois=6, timeframe='4h'):
-    """Récupère les données pour l'optimisation en SWING TRADING (4h)"""
+def recuperer_donnees(symbole="BTC/USD", mois=6, timeframe='1h'):
+    """Récupère les données pour l'optimisation en SWING TRADING (1h)"""
     print(f"📥 Chargement des données {symbole} en timeframe {timeframe}...")
     
     # ⭐ Force le marché Spot pour éviter l'erreur 'dapi.binance.com'
@@ -48,23 +48,23 @@ def recuperer_donnees(symbole="BTC/USD", mois=6, timeframe='4h'):
     df = pd.DataFrame(toutes_bougies, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
     df['timestamp'] = pd.to_datetime(df['timestamp'], unit='ms')
     
-    # 🛡️ SÉCURITÉ : Vérifier qu'on est bien en 4h
-    if len(df) > 2000:
-        print(f"⚠️ ALERTE : {len(df)} bougies chargées, ce n'est pas du 4h !")
+    # 🛡️ SÉCURITÉ : Vérifier qu'on est bien en 1h
+    if len(df) < 2000:
+        print(f"⚠️ ALERTE : {len(df)} bougies chargées, ce n'est pas du 1h !")
         sys.exit(1)
-    
-    print(f"✅ {len(df)} bougies 4h chargées.")
+
+    print(f"✅ {len(df)} bougies 1h chargées.")
     return df
 
 
 def objectif(trial):
     """
     Fonction que Optuna va essayer de maximiser.
-    Paramètres adaptés au SWING TRADING 4h.
+    Paramètres adaptés au SCALPING 1h.
     """
-    # 1. Optuna propose des valeurs adaptées au 4h
-    sl_pct = trial.suggest_float('sl_pct', 0.03, 0.06)   # Teste entre 3% et 6%
-    tp_pct = trial.suggest_float('tp_pct', 0.06, 0.12)   # Teste entre 6% et 12%
+    # 1. Optuna propose des valeurs adaptées au 1h
+    sl_pct = trial.suggest_float('sl_pct', 0.01, 0.025)   # Teste entre 1% et 2.5%
+    tp_pct = trial.suggest_float('tp_pct', 0.02, 0.05)   # Teste entre 2% et 5%
 
     # 2. Initialiser le Risk Manager avec ces valeurs
     risk_manager = RiskManager(
@@ -119,12 +119,12 @@ def objectif(trial):
 
 # --- LANCEMENT DE L'OPTIMISATION ---
 if __name__ == "__main__":
-    print("🚀 LANCEMENT DE L'OPTIMISATION SWING TRADING (4h)")
+    print("🚀 LANCEMENT DE L'OPTIMISATION SCALPING (1h)")
     print("Cela peut prendre 2 à 5 minutes selon votre PC...\n")
-    
-    # ⭐ CORRECTION : Appel explicite avec 4h et BTC/USD
-    df = recuperer_donnees(symbole="BTC/USD", mois=6, timeframe='4h')
-    
+
+    # ⭐ CORRECTION : Appel explicite avec 1h et BTC/USD
+    df = recuperer_donnees(symbole="BTC/USD", mois=6, timeframe='1h')
+
     if len(df) < 100:
         print("❌ Pas assez de données pour l'optimisation.")
         sys.exit(1)
@@ -138,7 +138,7 @@ if __name__ == "__main__":
     study.optimize(objectif, n_trials=100, show_progress_bar=True)
     
     print("\n" + "="*60)
-    print("🏆 MEILLEURS PARAMÈTRES SWING TRADING TROUVÉS")
+    print("🏆 MEILLEURS PARAMÈTRES SCALPING TROUVÉS")
     print("="*60)
     print(f"Stop-Loss optimal : {study.best_params['sl_pct']*100:.1f}%")
     print(f"Take-Profit optimal : {study.best_params['tp_pct']*100:.1f}%")

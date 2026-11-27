@@ -6,9 +6,9 @@ import ccxt
 import pandas as pd
 from analysis.technical import calculer_indicateurs, analyser_signal
 
-# Récupérer les données en 4h (swing trading)
+# Récupérer les données en 1h (scalping)
 exchange = ccxt.binance()
-ohlcv = exchange.fetch_ohlcv('BTC/USD', timeframe='4h', limit=250)
+ohlcv = exchange.fetch_ohlcv('BTC/USD', timeframe='1h', limit=250)
 df = pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
 
 # Calculer les indicateurs

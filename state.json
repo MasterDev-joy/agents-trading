@@ -1,0 +1,68 @@
+{
+  "version": "1.0",
+  "mode": "swing",
+  "capital_disponible": 531.3709229866072,
+  "capital_initial": 10000.0,
+  "position": {
+    "ouverte": true,
+    "quantite": 0.1635844187343709,
+    "prix_entree": 61717.66,
+    "timestamp_entree": "2026-11-27T05:34:09.923847",
+    "stop_loss": 64865.26066,
+    "take_profit": 55731.04698000001,
+    "side": "SHORT"
+  },
+  "trades": [
+    {
+      "id": 1,
+      "side": "LONG",
+      "timestamp_entree": "2026-11-27T03:10:54.045124",
+      "timestamp_sortie": "2026-11-27T03:10:54.055222",
+      "prix_entree": 60000.0,
+      "prix_sortie": 65820.0,
+      "quantite": 0.15833333333333333,
+      "stop_loss": 56940.0,
+      "take_profit": 65820.0,
+      "profit": 921.5,
+      "rendement_pct": 9.700000000000001,
+      "raison_sortie": "TAKE-PROFIT"
+    },
+    {
+      "id": 2,
+      "side": "LONG",
+      "timestamp_entree": "2026-11-27T03:10:54.057236",
+      "timestamp_sortie": "2026-11-27T03:10:54.060224",
+      "prix_entree": 62000.0,
+      "prix_sortie": 58838.0,
+      "quantite": 0.16734556451612903,
+      "stop_loss": 58838.0,
+      "take_profit": 68014.0,
+      "profit": -529.146675,
+      "rendement_pct": -5.1,
+      "raison_sortie": "STOP-LOSS"
+    },
+    {
+      "id": 3,
+      "side": "LONG",
+      "timestamp_entree": "2026-11-27T03:10:54.062226",
+      "timestamp_sortie": "2026-11-27T03:10:54.064227",
+      "prix_entree": 63000.0,
+      "prix_sortie": 64500.0,
+      "quantite": 0.15671008982142856,
+      "stop_loss": 59787.0,
+      "take_profit": 69111.0,
+      "profit": 235.06513473214284,
+      "rendement_pct": 2.380952380952381,
+      "raison_sortie": "SIGNAL"
+    }
+  ],
+  "stats": {
+    "total_trades": 3,
+    "trades_gagnants": 2,
+    "trades_perdants": 1,
+    "profit_total": 627.4184597321429,
+    "derniere_mise_a_jour": "2026-11-27T05:34:09.923847"
+  },
+  "derniere_analyse": null,
+  "date_creation": "2026-11-27T03:10:54.045124"
+}

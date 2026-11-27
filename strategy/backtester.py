@@ -23,7 +23,7 @@ class Backtester:
         self.trades = []
         self.equity_curve = []
         
-    def recuperer_donnees_historiques(self, mois=6, timeframe='4h'):
+    def recuperer_donnees_historiques(self, mois=6, timeframe='1h'):
         """
         Récupère les données historiques depuis Binance.
         
@@ -92,8 +92,6 @@ class Backtester:
         )
         """
         risk_manager = RiskManager(
-            stop_loss_pct=0.051,     # ✅ Stop-Loss à 5.1% (absorbe le bruit 4h)
-            take_profit_pct=0.097,    # ✅ Take-Profit à 9.7% (Ratio 1:2)
             max_daily_loss_pct=0.05, # -5% max par jour
             max_position_size=0.95
         )
@@ -417,7 +415,6 @@ def lancer_backtest():
     MOIS = 6  # Tester sur 6 mois
     CAPITAL_INITIAL = 10000  # 10 000 $
     FRAIS = 0.001  # 0.1% par transaction (frais Binance standard)
-    TIMEFRAME = '4h'
     
     print("🚀 LANCEMENT DU BACKTEST")
     print(f"   Symbole : {SYMBOLE}")
@@ -433,7 +430,7 @@ def lancer_backtest():
     )
     
     # Récupérer les données historiques
-    df = backtester.recuperer_donnees_historiques(mois=MOIS, timeframe='4h')
+    df = backtester.recuperer_donnees_historiques(mois=MOIS, timeframe='1h')
     
     if len(df) < 100:
         print("❌ Pas assez de données pour un backtest fiable")

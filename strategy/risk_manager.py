@@ -3,8 +3,8 @@ import numpy as np
 
 class RiskManager:
     def __init__(self, 
-                 stop_loss_pct=0.051,      # Stop-Loss à -5.1%
-                 take_profit_pct=0.097,    # Take-Profit à +9.7%
+                 stop_loss_pct=0.024,      # Stop-Loss à -2.4%
+                 take_profit_pct=0.027,    # Take-Profit à +2.7%
                  max_daily_loss_pct=0.05, # Perte max journalière : 5%
                  max_position_size=0.95): # 95% max du capital par position
         

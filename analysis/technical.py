@@ -157,9 +157,9 @@ def analyser_signal(df_ind: pd.DataFrame) -> dict:
     # ============================================================
     # ÉTAPE 5 : Signal final
     # ============================================================
-    if analyse['force'] >= 40:
+    if analyse['force'] >= 25:
         analyse['signal'] = 'ACHAT'
-    elif analyse['force'] <= -40:
+    elif analyse['force'] <= -25:
         analyse['signal'] = 'VENTE'
     else:
         analyse['signal'] = 'NEUTRE'
