@@ -6,7 +6,7 @@ import pandas as pd
 exchange = ccxt.binance()
 
 # Récupérer les 100 dernières bougies d'1 heure pour BTC/USD
-ohlcv = exchange.fetch_ohlcv('BTC/USD', timeframe='1h', limit=100)
+ohlcv = exchange.fetch_ohlcv('BTC/USDT', timeframe='1h', limit=100)
 
 # Convertir en DataFrame pandas
 df = pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])

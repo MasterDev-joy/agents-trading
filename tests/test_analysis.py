@@ -4,7 +4,7 @@ from analysis.technical import calculer_indicateurs, analyser_signal
 
 # 1. Récupérer les données (comme avant)
 exchange = ccxt.binance()
-ohlcv = exchange.fetch_ohlcv('BTC/USD', timeframe='1h', limit=100)
+ohlcv = exchange.fetch_ohlcv('BTC/USDT', timeframe='1h', limit=100)
 df = pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
 
 # 2. Calculer les indicateurs

@@ -1,7 +1,7 @@
 import numpy as np
 
 
-def simuler(df, signaux, sl_pct, tp_pct, frais=0.001, capital_initial=10000.0,
+def simulate(df, signaux, sl_pct, tp_pct, frais=0.001, capital_initial=10000.0,
             allow_short=False, part=0.95):
     """
     Simulation alignée sur le live :

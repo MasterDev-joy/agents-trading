@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 # Chemin vers les modules
 from config.settings import SYMBOL, TIMEFRAME, FRAIS_PCT, ALLOW_SHORT, CAPITAL_INITIAL
 from analysis.technical import calculer_indicateurs, generer_signaux
-from strategy.simulation import simuler
+from strategy.simulation import simulate
 
 MIN_TRADES = 10          # en dessous, le résultat n'est pas significatif
 PART_TRAIN = 0.7
@@ -78,8 +78,8 @@ if __name__ == "__main__":
     def objectif(trial):
         sl = trial.suggest_float('sl_pct', 0.01, 0.08)
         tp = trial.suggest_float('tp_pct', 0.01, 0.15)
-        r = simuler(df_train, sig_train, sl, tp, frais=FRAIS_PCT,
-                    capital_initial=CAPITAL_INITIAL, allow_short=ALLOW_SHORT)
+        r = simulate(df_train, sig_train, sl, tp, frais=FRAIS_PCT,
+                capital_initial=CAPITAL_INITIAL, allow_short=ALLOW_SHORT)
         if r['nb_trades'] < MIN_TRADES:
             return -100.0
         return r['rendement_pct']  # vrai rendement, même négatif
@@ -93,8 +93,8 @@ if __name__ == "__main__":
     print("\n" + "=" * 70)
     print(f"🏆 Meilleurs paramètres : SL = {sl * 100:.1f}% | TP = {tp * 100:.1f}%")
     print("=" * 70)
-    afficher("Train (70%)", simuler(df_train, sig_train, sl, tp, FRAIS_PCT, CAPITAL_INITIAL, ALLOW_SHORT))
-    r_test = simuler(df_test, sig_test, sl, tp, FRAIS_PCT, CAPITAL_INITIAL, ALLOW_SHORT)
+    afficher("Train (70%)", simulate(df_train, sig_train, sl, tp, FRAIS_PCT, CAPITAL_INITIAL, ALLOW_SHORT))
+    r_test = simulate(df_test, sig_test, sl, tp, FRAIS_PCT, CAPITAL_INITIAL, ALLOW_SHORT)
     afficher("Test (30%)", r_test)
     print("=" * 70)
 
