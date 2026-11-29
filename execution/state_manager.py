@@ -92,6 +92,12 @@ class StateManager:
         """Méthode publique pour sauvegarder l'état courant"""
         self._save()
     
+    def reset(self, capital_initial: float = 10000.0):
+        """Repart d'un état vierge avec le capital donné."""
+        state = self._get_default_state()
+        state['capital_disponible'] = capital_initial
+        state['capital_initial'] = capital_initial
+        self._save(state)
     # ------------------------------------------------------------
     # Lecture
     # ------------------------------------------------------------

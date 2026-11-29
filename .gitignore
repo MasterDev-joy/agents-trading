@@ -12,6 +12,7 @@ config/secrets.py
 *.pem
 *.key
 state.json
+state_test.json
 
 # ------------------------------------------------------------------------------
 # 🐍 PYTHON

@@ -1,9 +1,11 @@
 ccxt>=4.2.0               # API crypto
 yfinance>=0.2.30          # API actions
 pandas>=2.2.0             # Manipulation données
-pandas-ta>=0.3.14b        # Indicateurs techniques
+pandas-ta>=0.4.67b0       # Indicateurs techniques
 langchain>=0.1.9          # Framework IA
 langchain-ollama>=0.0.1   # Intégration Ollama
 requests>=2.31.0          # Appels HTTP (Telegram)
 python-dotenv>=1.0.1      # Gestion variables d'environnement
-numpy<2                   # pandas-ta 0.3.14b est incompatible
+numpy>=2.2.6              # pandas-ta 0.4.67b0 est incompatible
+optuna>=3.5.0             # Optimisation SL/TP
+pytest>=8.0.0             # Tests

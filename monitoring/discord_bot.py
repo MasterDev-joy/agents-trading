@@ -52,6 +52,6 @@ def formater_alerte(analyse_complete: dict, symbole: str = "BTC/USD") -> str:
 📰 **Sentiment :** Score de {sent.get('score', 0):.2f}
    _"{sent.get('raison', 'N/A')}"_
 
-⏰ **Heure :** {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+⏰ **Heure :** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 """
     return message.strip()

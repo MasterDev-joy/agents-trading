@@ -2,6 +2,7 @@ import sys
 import ccxt
 import optuna
 import pandas as pd
+from data.loader import charger_bougies
 from datetime import datetime, timedelta
 
 # Chemin vers les modules
@@ -13,51 +14,7 @@ MIN_TRADES = 10          # en dessous, le résultat n'est pas significatif
 PART_TRAIN = 0.7
 
 def recuperer_donnees(symbole=SYMBOL, mois=6, timeframe=TIMEFRAME):
-    """Récupère les données pour l'optimisation en SWING TRADING (1h)"""
-    print(f"📥 Chargement des données {symbole} en timeframe {timeframe}...")
-    
-    # ⭐ Force le marché Spot pour éviter l'erreur 'dapi.binance.com'
-    exchange = ccxt.binance({
-        'options': {
-            'defaultType': 'spot'
-        },
-        'urls': {
-            'api': {
-                'public': 'https://api1.binance.com/api/v3',
-                'private': 'https://api1.binance.com/api/v3',
-            }
-        },
-        'timeout': 10000
-    })
-    # On force le chargement uniquement des marchés spot
-    exchange.load_markets()
-    
-    depuis = int((datetime.now() - timedelta(days=mois*30)).timestamp() * 1000)
-    
-    bougies = []
-    while True:
-        try:
-            lot = exchange.fetch_ohlcv(symbole, timeframe=timeframe, since=depuis, limit=1000)
-            if not lot: 
-                break
-            bougies.extend(lot)
-            depuis = lot[-1][0] + 1
-            if len(lot) < 1000: 
-                break
-        except Exception as e:
-            print(f"❌ Erreur lors de la récupération : {e}")
-            break
-        
-    df = pd.DataFrame(bougies, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
-    df = df.iloc[:-1].reset_index(drop=True)  # bougie en cours exclue
-    df['timestamp'] = pd.to_datetime(df['timestamp'], unit='ms')
-
-    attendu = mois * 30 * 24 * 0.9
-    if timeframe == '1h' and len(df) < attendu:
-        raise RuntimeError(f"Seulement {len(df)} bougies (attendu ≥ {attendu:.0f}) : données incomplètes")
-
-    print(f"✅ {len(df)} bougies chargées ({df['timestamp'].min()} → {df['timestamp'].max()})")
-    return df
+    return charger_bougies(symbole, timeframe, mois)
 
 def afficher(titre, r):
     pf = "∞" if r['profit_factor'] == float('inf') else f"{r['profit_factor']:.2f}"
