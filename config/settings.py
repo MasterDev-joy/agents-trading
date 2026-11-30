@@ -21,3 +21,16 @@ INTERVALLE_CHECK_SEC = 60    # Vérification SL/TP toutes les 60 s
 DELAI_APRES_CLOTURE_SEC = 10 # Marge après la clôture de la bougie horaire
 
 STATE_FILE = "state.json"
+
+# ------------------------------------------------------------------
+# PROTOCOLE DE VALIDATION : figé AVANT de voir les résultats des variantes.
+# Ne rien modifier ici après avoir regardé un résultat.
+# ------------------------------------------------------------------
+SLIPPAGE_PCT = 0.0003             # 0,03 % par côté, ajouté aux frais dans les comparaisons
+
+DEV_FIN, DEV_MOIS = "2026-11-28 20:00", 36      # développement : 2023-11-28 -> 2026-11-28
+VALID_FIN, VALID_MOIS = "2023-11-28 20:00", 36  # validation VERROUILLÉE : 2020-11-28 -> 2023-11-28
+
+CRIT_MIN_TRADES = 30    # en dessous, aucune conclusion
+CRIT_PF_MIN = 1.3       # profit factor minimal en validation (frais + slippage)
+CRIT_DD_MAX = 15.0      # drawdown maximal toléré, en % (valeur absolue)
