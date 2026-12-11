@@ -59,3 +59,17 @@ class ManualClock:
         if target < self._now:
             raise ValueError("l'horloge ne peut pas reculer")
         self._now = target
+
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def from_epoch_ms(milliseconds: int) -> datetime:
+    """Convertit des millisecondes epoch en datetime UTC (sans flottant)."""
+    return _EPOCH + timedelta(milliseconds=milliseconds)
+
+
+def to_epoch_ms(moment: datetime) -> int:
+    """Convertit un datetime avec fuseau en millisecondes epoch (sans flottant)."""
+    delta = ensure_utc(moment) - _EPOCH
+    return (delta.days * 86_400 + delta.seconds) * 1000 + delta.microseconds // 1000

@@ -45,3 +45,10 @@ def indicator_to_decimal(value: float) -> Decimal:
     if not math.isfinite(value):
         raise ValueError(f"résultat d'indicateur non fini : {value!r}")
     return Decimal(value).quantize(INDICATOR_QUANTUM, rounding=ROUND_HALF_EVEN)
+
+
+def quantize_indicator(value: Decimal) -> Decimal:
+    """Arrondit un indicateur calculé en Decimal à 8 décimales (17.7), de façon déterministe."""
+    if not value.is_finite():
+        raise ValueError(f"résultat d'indicateur non fini : {value!r}")
+    return value.quantize(INDICATOR_QUANTUM, rounding=ROUND_HALF_EVEN)

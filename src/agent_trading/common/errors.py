@@ -29,3 +29,19 @@ class ConfigError(FatalError):
 
 class EnvironmentGuardError(FatalError):
     """Environnement d'exécution non déclaré ou non confirmé."""
+
+
+class DataError(AgentTradingError):
+    """Erreur du module de données (section 16)."""
+
+
+class DataConflictError(DataError):
+    """Doublon divergent : deux valeurs différentes pour la même bougie (critique)."""
+
+
+class SealedDataError(DataError):
+    """Accès refusé au jeu final scellé sans accès explicite et journalisé (16.6)."""
+
+
+class DatasetNotValidatedError(DataError):
+    """Version de jeu de données inconnue, non validée ou modifiée depuis sa validation."""

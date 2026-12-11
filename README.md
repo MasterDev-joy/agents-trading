@@ -1,7 +1,7 @@
 # agent-trading
 
 Système de trading algorithmique **semi-autonome** (Binance, spot, long uniquement).
-Phase actuelle : **J0 — cadre technique** (spécification, section 20). Aucun ordre n'est
+Phase actuelle : **J2 — indicateurs et stratégie** (spécification, sections 16, 17 et 20). Aucun ordre n'est
 envoyé par ce dépôt à ce stade.
 
 > Le document de référence est « agent-trading — Spécifications consolidées ». En cas de
@@ -43,6 +43,46 @@ python -m pip install -e . --no-deps
 $env:AGENT_TRADING_ENV = "BACKTEST"; .\.venv\Scripts\python.exe -m agent_trading show-env
 .\.venv\Scripts\python.exe -m pytest -m network    # test réseau, à la main
 ```
+
+## Données de marché (J1)
+
+Commandes (à lancer sur votre PC, avec accès Internet pour l'import) :
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+# 1. Import : archives mensuelles Binance puis API publique (plusieurs minutes la première fois)
+& $py -m agent_trading data import --since 2024-01        # ou sans --since pour tout l'historique
+# 2. Validation : rapport qualité, version (empreinte) et scellement du jeu final
+& $py -m agent_trading data validate
+# 3. Relire le dernier rapport
+& $py -m agent_trading data report
+# 4. Vérification manuelle : comparer la bougie affichée avec le graphique Binance
+& $py -m agent_trading data show BTCUSDT 2024-06-15
+# Reconstruction hors ligne depuis les archives brutes (même empreinte attendue)
+& $py -m agent_trading data import --offline --since 2024-01
+```
+
+- Les archives originales sont conservées telles quelles dans `data/raw/<SYMBOLE>/`
+  (fichier `.zip`, sa somme de contrôle, et les réponses API en `.json`).
+- La base nettoyée est `data/market.sqlite`. Ne jamais la modifier à la main.
+- Un fichier rejeté reste dans `data/raw/` : supprimez-le pour qu'il soit retéléchargé.
+- La **première validation réussie fige la frontière du jeu final** (24 derniers mois).
+  `data show` refuse tout jour situé après cette frontière.
+- Code de retour de `data validate` : 0 si le jeu est validé, 1 sinon.
+
+## Indicateurs et signaux (J2)
+
+```powershell
+# Indicateurs et décision d'un jour (jeu de développement uniquement, jeu final refusé)
+& $py -m agent_trading signals --day 2024-10-01
+# Alertes et constats enregistrés à l'import (ajouter --all pour les informations)
+& $py -m agent_trading data findings --symbol ADAUSDT
+```
+
+Pour vérifier à la main : sur un graphique journalier, la **moyenne simple 200 j** doit
+correspondre à la ligne « moyenne 200 j », le **niveau d'entrée** au plus haut des 20 bougies
+PRÉCÉDENT le jour D (D exclue), le **niveau de sortie** au plus bas des 10 dernières bougies
+(D incluse). L'ATR est une moyenne simple des 14 dernières vraies amplitudes (pas de lissage).
 
 ## Environnement et garde du réel
 

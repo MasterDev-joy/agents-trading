@@ -14,6 +14,8 @@ document « agent-trading — Spécifications consolidées ».
 | 2026-12-08 | ATR simple ; un seul mécanisme de sortie (stop suiveur sur Binance) ; frais prélevés sur l'actif reçu, stop sur quantité nette |
 | 2026-12-09 | Compteur de pertes remis à zéro après la pause ; variante de stress « entrée retardée » ; clés API sans droit de retrait |
 | 2026-12-10 | Python 3.12 sous Windows ; identifiants en anglais, documentation en français ; développement dans la conversation ; feu vert J0 |
+| 2026-12-12 | J0 validé sous Windows ; J1 : archives mensuelles puis API, SQLite `data/market.sqlite`, archives brutes dans `data/raw/` ; frontière du jeu final figée au premier jeu validé |
+| 2026-12-12 | J1 validé sous Windows (six symboles, 1076 jours, jeu final scellé dès 2024-12-12) ; J2 : indicateurs calculés en Decimal exact et arrondis à 8 décimales |
 
 Toute modification d'un paramètre de `config/strategy.toml` change l'empreinte de la
 configuration : l'ajouter ici, avec la date et la raison, et la compter dans le journal
