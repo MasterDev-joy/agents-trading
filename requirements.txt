@@ -1,11 +1,11 @@
-ccxt>=4.2.0               # API crypto
-yfinance>=0.2.30          # API actions
-pandas>=2.2.0             # Manipulation données
-pandas-ta>=0.4.67b0       # Indicateurs techniques
-langchain>=0.1.9          # Framework IA
-langchain-ollama>=0.0.1   # Intégration Ollama
-requests>=2.31.0          # Appels HTTP (Telegram)
-python-dotenv>=1.0.1      # Gestion variables d'environnement
-numpy>=2.2.6              # pandas-ta 0.4.67b0 est incompatible
-optuna>=3.5.0             # Optimisation SL/TP
-pytest>=8.0.0             # Tests
+# Dépendances d'exécution, épinglées à des versions exactes (spécification 20.2).
+# Générées avec Python 3.12. Ne pas modifier à la main : régénérer puis revoir le diff.
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.21
+numpy==2.5.5
+pandas==3.1.2
+python-dateutil==4.0.0
+requests==2.34.2
+tzdata==2026.6
+urllib3==2.8.0

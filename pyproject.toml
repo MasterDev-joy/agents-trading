@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-trading"
+version = "0.1.0"
+description = "Système de trading algorithmique semi-autonome (spot, long uniquement)"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "pandas",
+    "requests",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# DTZ : interdit les datetimes sans fuseau (le temps est toujours en UTC explicite)
+select = ["E", "F", "I", "UP", "B", "SIM", "N", "DTZ"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra -q -m 'not network and not slow'"
+markers = [
+    "network: accès réseau réel, lancé à la main (pytest -m network)",
+    "slow: test lent, exclu de la commande rapide",
+]

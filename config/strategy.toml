@@ -1,0 +1,53 @@
+# Configuration figée de la stratégie 1 (spécification, sections 13 et 17 à 19).
+# Les valeurs décimales sont écrites entre guillemets : jamais de nombres à virgule
+# flottante pour l'argent, les taux ou les seuils (spécification 20.4).
+# Toute modification change l'empreinte (hash) de la configuration : elle doit être
+# décidée, datée dans docs/journal-decisions.md et comptée dans le journal d'essais.
+
+[strategy]
+sma_period = 200                 # moyenne mobile simple du filtre de régime (17.2)
+breakout_period = 20             # niveau d'entrée : plus haut de D-20 à D-1 (17.2)
+exit_period = 10                 # niveau de sortie / stop suiveur : plus bas de D-9 à D (17.2)
+atr_period = 14                  # ATR simple (17.2)
+atr_stop_multiplier = "2"        # stop initial = prix d'entrée - 2 x ATR (17.5)
+performance_lookback = 90        # performance 90 j pour départager BTC et ETH (17.4)
+chase_tolerance = "0.03"         # anti-poursuite : 3 % au-dessus du niveau d'entrée (17.4)
+
+[risk]
+risk_per_trade = "0.03"                # 3 % du capital (17.5)
+max_position_fraction = "0.40"         # plafond de taille : 40 % du capital (17.5)
+circuit_breaker_drawdown = "0.20"      # disjoncteur à 20 % de drawdown (18.2 R3)
+cumulative_floor_fraction = "0.50"     # plafond cumulatif : 50 % du capital initial (18.4)
+loss_streak_pause_count = 3            # pertes consécutives avant pause (17.6)
+pause_days = 7                         # durée de la pause (17.6)
+approval_drift_tolerance = "0.015"     # dérive max à l'approbation : 1,5 % (18.2 R8)
+
+[costs]
+fee_rate = "0.001"                # 0,1 % par ordre, prélevé sur l'actif reçu (18.3)
+market_slippage = "0.0005"        # 0,05 % au marché (18.8)
+stop_slippage = "0.0015"          # 0,15 % sur les sorties par stop (18.8)
+stress_multiplier = "2"           # scénario de stress : valeurs doublées (19.7)
+min_notional_usdt = "5"           # valeur minimale d'ordre simulée (8.4)
+initial_capital_usdt = "30"       # capital de référence du mode réaliste (19.8)
+
+[data]
+trading_symbols = ["BTCUSDT", "ETHUSDT"]
+generalization_symbols = ["SOLUSDT", "BNBUSDT", "ADAUSDT", "XRPUSDT"]
+interval = "1d"
+holdout_months = 24                         # jeu final scellé (16.6)
+warmup_days = 200                           # chauffe avant la première décision (16.4)
+max_gaps_trading = 0                        # zéro trou toléré pour BTC et ETH (16.5)
+max_gaps_generalization = 2                 # jusqu'à 2 jours isolés pour les autres (16.5)
+variation_alert_trading = "0.25"            # alerte à plus ou moins 25 % (16.4)
+variation_alert_generalization = "0.40"     # alerte à plus ou moins 40 % (16.4)
+finalization_delay_min_minutes = 2          # attente après 00:00 UTC (16.7)
+finalization_delay_max_minutes = 5
+
+[operations]
+approval_expiry_hours = 12              # expiration d'une approbation (9.3)
+reminder_hours = [6, 11]                # rappels (9.3)
+watchdog_minutes = 15                   # contrôle des stops (7.5)
+veto_minutes = 30                       # fenêtre d'annulation du mode veto (9.6)
+confirmation_window_seconds = 60        # confirmation de /fermer-tout (9.5)
+floor_lift_cooldown_hours = 24          # délai de réflexion pour lever le plafond (18.4)
+log_retention_days = 30                 # rétention des logs techniques (20.6)
