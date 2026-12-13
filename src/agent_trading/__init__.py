@@ -4,4 +4,4 @@ La spécification complète est le document « agent-trading — Spécifications
 Chaque module cite la section de spécification qu'il implémente.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

@@ -18,6 +18,8 @@ from agent_trading.common.errors import AgentTradingError
 from agent_trading.data import commands as data_commands
 from agent_trading.data.sources import Downloader, RequestsDownloader
 from agent_trading.data.store import MarketStore
+from agent_trading.exchange_info_cli import DEFAULT_DIR as DEFAULT_INFO_DIR
+from agent_trading.exchange_info_cli import run_exchange_info
 from agent_trading.signals_cli import run_signals
 
 DEFAULT_CONFIG = Path("config") / "strategy.toml"
@@ -52,6 +54,10 @@ def build_parser() -> argparse.ArgumentParser:
     show = actions.add_parser("show", help="affiche la bougie d'un jour (jeu final refusé)")
     show.add_argument("symbol")
     show.add_argument("day", type=date.fromisoformat)
+
+    info = commands.add_parser("exchange-info", help="filtres réels des paires (réseau, sans clé)")
+    info.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT"])
+    info.add_argument("--out", type=Path, default=DEFAULT_INFO_DIR)
 
     signals = commands.add_parser("signals", help="indicateurs et signal d'un jour (J2)")
     signals.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
@@ -125,6 +131,8 @@ def main(
         elif args.command == "show-env":
             environment = resolve_environment(source_environ)
             print(f"environnement : {environment.label}", file=out)
+        elif args.command == "exchange-info":
+            run_exchange_info(args.symbols, downloader or RequestsDownloader(), args.out, out)
         elif args.command == "signals":
             return _run_signals(args, out, clock=clock or SystemClock())
         elif args.command == "data":

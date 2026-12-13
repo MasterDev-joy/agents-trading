@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
+from enum import StrEnum
 
 SOURCE_ARCHIVE = "archive"
 SOURCE_API = "api"
@@ -49,3 +50,27 @@ class Candle:
             raise TypeError("trade_count doit être un entier")
         if self.source not in _SOURCES:
             raise ValueError(f"source inconnue : {self.source!r}")
+
+
+class Side(StrEnum):
+    """Sens d'un ordre."""
+
+    BUY = "BUY"
+    SELL = "SELL"
+
+
+@dataclass(frozen=True, slots=True)
+class Fill:
+    """Exécution unitaire (entité Fill, spécification 5). Frais dans l'actif indiqué."""
+
+    trade_id: int
+    order_id: int
+    client_order_id: str
+    symbol: str
+    side: Side
+    price: Decimal
+    quantity: Decimal  # en actif de base
+    quote_quantity: Decimal  # prix x quantité, en actif de cotation (USDT)
+    fee: Decimal
+    fee_asset: str  # actif reçu : de base à l'achat, de cotation à la vente (18.3)
+    time: datetime

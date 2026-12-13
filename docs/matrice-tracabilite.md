@@ -76,6 +76,29 @@ Cas du tableau 17.9 traités au J3 (risk engine) : quantité arrondie à zéro, 
 pertes consécutives. Vérification manuelle (critère 17.10) : comparer `python -m agent_trading
 signals --day AAAA-MM-JJ` avec un graphique (moyenne 200 j, plus haut des 20 jours précédents).
 
-## J3 et J4
+## J3 (livraison 1) — portefeuille et simulateur d'exchange (sections 18.7 à 18.11)
 
-À remplir à l'ouverture de chaque jalon : sections 18 (J3) et 19 (J4).
+| Section | Exigence | Test |
+|---|---|---|
+| 18.3, 18.8 | Frais prélevés sur l'actif reçu : quantité nette à l'achat, USDT net à la vente | `test_exchange_sim.py::test_trade_a_buy_fills_with_slippage_and_fee_taken_on_the_received_asset`, `::test_market_sell_credits_usdt_net_of_the_fee` |
+| 18.3 | Stop posé sur la quantité nette arrondie vers le bas ; poussière libre | `test_exchange_sim.py::test_trade_a_stop_is_placed_on_the_net_quantity_and_locks_it` |
+| 18.8, 18.11 | Trade A (stop touché), trade B (gap sous le stop), trade C (stop refusé) calculés à la main | `test_exchange_sim.py::test_trade_a_stop_touched_during_the_day_fills_at_the_stop_minus_slippage`, `::test_trade_b_a_gap_below_the_stop_exits_at_the_open_minus_slippage`, `::test_trade_c_a_stop_not_below_the_price_is_refused_and_nothing_is_locked` |
+| 18.8 | Prix d'exécution sur la grille de prix, dans le sens défavorable | `test_exchange_sim.py` (prix 1847,22 ; 2001,00), `test_exchange_filters.py::test_price_rounding_goes_in_the_requested_direction` |
+| 17.3, P0 | Valeur minimale d'un stop calculée au prix du stop | `test_exchange_sim.py::test_stop_minimum_value_is_computed_at_the_stop_price_not_the_market_price` |
+| P0 | Filtres lus au format réel de Binance (NOTIONAL / MIN_NOTIONAL, LOT_SIZE, PRICE_FILTER) | `test_exchange_filters.py`, `test_exchange_info_cli.py` |
+| 18.7 | Erreurs typées comme sur Binance ; identifiant client unique ; recherche par identifiant | `test_exchange_sim.py::test_a_client_order_id_cannot_be_reused`, `::test_orders_are_found_by_client_id_for_reconciliation`, `::test_insufficient_balances` |
+| Section 6 | Annulation et remplacement du stop ; échec partiel = position sans protection | `test_exchange_sim.py::test_cancel_replace_raises_the_stop_without_a_gap`, `::test_cancel_replace_partial_failure_leaves_the_position_unprotected` |
+| 18.9 | PnL d'un trade net de frais et de glissement ; poussière suivie à part | `test_portfolio.py::test_trade_a_pnl_is_net_of_all_fees_and_slippage`, `::test_dust_is_tracked_apart_and_valued_in_the_equity` |
+| 19.14 | Somme des PnL = variation du capital, à la poussière près | `test_portfolio.py::test_sum_of_trade_pnls_matches_the_equity_change_up_to_the_dust` |
+| 18.9 | Registre cohérent avec les soldes de l'exchange ; écart détecté | `test_portfolio.py::test_the_ledger_agrees_with_the_exchange_balances`, `::test_balance_differences_reveal_an_unexplained_gap` |
+| 18.9 | Capital, plus haut, drawdown ; nouveau point de référence après disjoncteur | `test_portfolio.py::test_snapshots_track_the_peak_and_the_drawdown`, `::test_the_peak_never_decreases_and_a_reset_sets_a_new_reference` |
+| 18.10 | Pannes rejouables : délai avant/après, rejet, limite de débit, maintenance, exécution partielle, liste retardée | `test_exchange_faults.py` |
+| 19.8 | Scénario de stress : frais et glissements doublés | `test_exchange_sim.py::test_stress_costs_double_fees_and_slippage` |
+| 18.11 | Mêmes entrées, mêmes résultats | `test_exchange_sim.py::test_same_inputs_give_identical_results`, `test_exchange_faults.py::test_faults_are_replayable_and_logged` |
+
+Livraison 2 du J3 (risk engine, règles R1 à R11) : à venir. Vérification manuelle P0 :
+`python -m agent_trading exchange-info` (filtres réels, STOP_LOSS autorisé).
+
+## J3 (livraison 2) et J4
+
+À remplir à l'ouverture : risk engine (18.1 à 18.6) et rapport de backtest (19).

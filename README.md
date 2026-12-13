@@ -1,7 +1,7 @@
 # agent-trading
 
 Système de trading algorithmique **semi-autonome** (Binance, spot, long uniquement).
-Phase actuelle : **J2 — indicateurs et stratégie** (spécification, sections 16, 17 et 20). Aucun ordre n'est
+Phase actuelle : **J3 (1/2) — simulateur d'exchange et portefeuille** (spécification, sections 16 à 18 et 20). Aucun ordre n'est
 envoyé par ce dépôt à ce stade.
 
 > Le document de référence est « agent-trading — Spécifications consolidées ». En cas de
@@ -83,6 +83,16 @@ Pour vérifier à la main : sur un graphique journalier, la **moyenne simple 200
 correspondre à la ligne « moyenne 200 j », le **niveau d'entrée** au plus haut des 20 bougies
 PRÉCÉDENT le jour D (D exclue), le **niveau de sortie** au plus bas des 10 dernières bougies
 (D incluse). L'ATR est une moyenne simple des 14 dernières vraies amplitudes (pas de lissage).
+
+## Filtres réels des paires (vérification P0)
+
+```powershell
+& $py -m agent_trading exchange-info --symbols BTCUSDT ETHUSDT
+```
+
+Affiche pas de prix, quantité minimale et pas, valeur minimale d'ordre, et surtout si l'ordre
+**STOP_LOSS** est autorisé sur la paire. Les réponses originales sont enregistrées dans
+`data/exchange_info/`. Le simulateur d'exchange (`exchange/sim.py`) lit ce même format.
 
 ## Environnement et garde du réel
 
