@@ -8,14 +8,7 @@ Erreur ambiguë (AmbiguousError) : réponse perdue après envoi, réconcilier av
 from __future__ import annotations
 
 from agent_trading.common.errors import AmbiguousError, BusinessError, TransientError
-
-
-class FilterError(BusinessError):
-    """Filtre de la paire violé (pas de quantité, de prix, valeur minimale...)."""
-
-    def __init__(self, filter_name: str, message: str) -> None:
-        super().__init__(f"{filter_name} : {message}")
-        self.filter_name = filter_name
+from agent_trading.common.trading_rules import FilterError  # noqa: F401 (ré-export)
 
 
 class InsufficientBalanceError(BusinessError):

@@ -99,6 +99,33 @@ signals --day AAAA-MM-JJ` avec un graphique (moyenne 200 j, plus haut des 20 jou
 Livraison 2 du J3 (risk engine, règles R1 à R11) : à venir. Vérification manuelle P0 :
 `python -m agent_trading exchange-info` (filtres réels, STOP_LOSS autorisé).
 
-## J3 (livraison 2) et J4
+## J3 (livraison 2) — risk engine (sections 18.1 à 18.6)
 
-À remplir à l'ouverture : risk engine (18.1 à 18.6) et rapport de backtest (19).
+| Section | Exigence | Test |
+|---|---|---|
+| 18.1 | Verdict = fonction pure et reproductible ; toutes les règles évaluées | `test_risk_engine.py::test_the_decision_is_reproducible`, `::test_all_rules_are_evaluated_even_after_the_first_failure` |
+| 18.2 R1 | Seul le mode ACTIF autorise une entrée | `test_risk_engine.py::test_r1_only_the_active_mode_allows_entries` |
+| 18.2 R2 | Plafond cumulatif : capital >= 50 % du capital initial (inclusif) | `test_risk_engine.py::test_r2_cumulative_floor_is_inclusive_at_fifty_percent` |
+| 18.2 R3 | Disjoncteur : se déclenche exactement à 20 % de drawdown | `test_risk_engine.py::test_r3_the_circuit_breaker_triggers_exactly_at_twenty_percent`, `test_risk_transitions.py::test_circuit_breaker_triggers_exactly_at_twenty_percent` |
+| 18.2 R4 | Pause après pertes, fin inclusive | `test_risk_engine.py::test_r4_pause_blocks_until_its_end_inclusive` |
+| 18.2 R5 | Position unique, pas d'ordre d'entrée en cours | `test_risk_engine.py::test_r5_single_position_and_no_pending_entry` |
+| 18.2 R6 | Jeu validé, bougie finalisée, fenêtres complètes | `test_risk_engine.py::test_r6_data_quality`, `::test_r6_incomplete_window` |
+| 18.2 R7, 18.3 | Dimensionnement ; stop pré-validé (quantité nette, valeur au prix du stop) avant l'entrée | `test_risk_sizing.py` (exemple de la spécification, stop non plaçable), `test_risk_engine.py::test_r7_refuses_an_entry_whose_stop_could_not_be_placed` |
+| 18.3 | Une taille valide est toujours exécutable (achat et stop acceptés par l'exchange) | `test_risk_sizing.py::test_a_valid_sizing_is_always_executable_on_the_exchange` |
+| 18.2 R8 | Anti-poursuite stricte ; dérive de 1,5 % en valeur absolue depuis la demande | `test_risk_engine.py::test_r8_anti_chase_is_strict`, `::test_r8_drift_since_the_request_uses_the_absolute_value` |
+| 18.2 R9 | USDT suffisant avec glissement | `test_risk_engine.py::test_r9_enough_usdt_for_the_order_with_slippage` |
+| 18.2 R10 | Configuration identique à celle validée | `test_risk_engine.py::test_r10_the_configuration_must_be_the_validated_one` |
+| 18.2 R11, 9.6 | Modes d'autonomie : approbation, veto, automatique | `test_risk_engine.py::test_autonomy_mode_decides_how_an_approved_entry_proceeds` |
+| 18.6 | Plusieurs règles échouent : toutes consignées, la première donne le motif | `test_risk_engine.py::test_several_failures_are_all_recorded_and_the_first_one_gives_the_reason` |
+| 18.1 | Les protections ne sont jamais bloquées | `test_risk_engine.py::test_protective_orders_do_not_depend_on_the_system_mode`, `::test_a_protective_order_cannot_exceed_the_held_quantity` |
+| 17.6, 17.9 | Perte = résultat net négatif ; pause seulement après la 3e perte consécutive ; compteur remis à zéro à la fin de la pause | `test_risk_transitions.py::test_pause_only_after_the_third_consecutive_loss`, `::test_the_streak_restarts_at_zero_when_the_pause_ends` |
+| 18.4 | Reprise après disjoncteur : nouveau point de référence, compteur remis à zéro, réconciliation propre et confirmation exigées | `test_risk_transitions.py::test_resume_after_the_breaker_sets_a_new_reference_and_clears_the_streak`, `::test_resume_is_refused_without_a_clean_reconciliation_or_confirmation` |
+| 18.4 | Verrou du plafond cumulatif : arrêt définitif, levée par motif écrit et délai de 24 h | `test_risk_transitions.py::test_the_cumulative_floor_gives_a_final_halt_with_priority_over_the_breaker`, `::test_lifting_the_cumulative_floor_needs_a_written_reason_and_a_24h_cooldown` |
+| 18.5 | Mouvement de capital externe : pause, confirmation, ajustement des références, ou arrêt si non reconnu | `test_risk_transitions.py` (section mouvements) |
+| 18.1 | Journée type : signal, risk engine, exécution, stop, portefeuille, risque | `test_risk_integration.py` |
+
+Reste au J4 : moteur de backtest et rapport (section 19).
+
+## J4
+
+À remplir à l'ouverture : moteur de backtest et rapport (section 19).

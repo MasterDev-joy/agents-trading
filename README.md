@@ -1,7 +1,7 @@
 # agent-trading
 
 Système de trading algorithmique **semi-autonome** (Binance, spot, long uniquement).
-Phase actuelle : **J3 (1/2) — simulateur d'exchange et portefeuille** (spécification, sections 16 à 18 et 20). Aucun ordre n'est
+Phase actuelle : **J3 — simulateur d'exchange, portefeuille et risk engine** (spécification, sections 16 à 18 et 20). Aucun ordre n'est
 envoyé par ce dépôt à ce stade.
 
 > Le document de référence est « agent-trading — Spécifications consolidées ». En cas de

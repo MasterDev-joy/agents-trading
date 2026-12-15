@@ -17,6 +17,7 @@ document « agent-trading — Spécifications consolidées ».
 | 2026-12-12 | J0 validé sous Windows ; J1 : archives mensuelles puis API, SQLite `data/market.sqlite`, archives brutes dans `data/raw/` ; frontière du jeu final figée au premier jeu validé |
 | 2026-12-12 | J1 validé sous Windows (six symboles, 1076 jours, jeu final scellé dès 2024-12-12) ; J2 : indicateurs calculés en Decimal exact et arrondis à 8 décimales |
 | 2026-12-13 | J2 validé sous Windows ; J3 découpé en deux livraisons (simulateur et portefeuille, puis risk engine) ; calcul des indicateurs en Decimal exact |
+| 2026-12-13 | P0 vérifié sur Binance : STOP_LOSS et MARKET autorisés sur BTCUSDT et ETHUSDT, valeur minimale 5 USDT appliquée au marché ; J3 livraison 1 validée |
 
 Toute modification d'un paramètre de `config/strategy.toml` change l'empreinte de la
 configuration : l'ajouter ici, avec la date et la raison, et la compter dans le journal
